@@ -190,16 +190,16 @@ kramdown:
 
 # Collections
 collections:
-  teaching:
+  sandbox:
     output: true
     permalink: /:collection/:path/
-  publications:
+  architecture:
     output: true
     permalink: /:collection/:path/
-  portfolio:
+  foundation:
     output: true
     permalink: /:collection/:path/
-  talks:
+  engineering:
     output: true
     permalink: /:collection/:path/
 
@@ -224,37 +224,37 @@ defaults:
     values:
       layout: single
       author_profile: true
-  # _teaching
+  # _sandbox
   - scope:
       path: ""
-      type: teaching
+      type: sandbox
     values:
       layout: single
       author_profile: true
       share: true
       comments: true
-  # _publications
+  # _architecture
   - scope:
       path: ""
-      type: publications
+      type: architecture
     values:
       layout: single
       author_profile: true
       share: true
       comments: true
-  # _portfolio
+  # _foundation
   - scope:
       path: ""
-      type: portfolio
+      type: foundation
     values:
       layout: single
       author_profile: true
       share: true
       comment: true
-  # _talks
+  # _engineering
   - scope:
       path: ""
-      type: talks
+      type: engineering
     values:
       layout: talk
       author_profile: true

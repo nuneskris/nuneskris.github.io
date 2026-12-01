@@ -1,13 +1,17 @@
 ---
 title: "Data Retention Policies"
-collection: publications
-permalink: /publication/DataRetentionPolicies
+collection: architecture
+permalink: /architecture/DataRetentionPolicies
 excerpt: 'Establish clear policies for how long data should be retained based on regulatory requirements and business needs.'
 date: 2024-05-01
 venue: 'Policies'
 tags:
   - Governance
   - Policies
+redirect_from:
+  - /publication/DataRetentionPolicies
+  - /publication/DataRetentionPolicies/
+
 ---
 
 

@@ -12,10 +12,10 @@ redirect_from:
 
 <img src='/images/portfolio/DataArchitecture.png'>
 
-# [Foundation: Explaining things simply is crucial](https://nuneskris.github.io/portfolio/)
+# [Foundation: Explaining things simply is crucial](https://nuneskris.github.io/foundation/)
 I believe that the simpler I can explain things, the more intimate I am with the topic. The better I explain a topic to someone unfamiliar with it, the better I understand it myself. Simple explanations ensure the message is clear and easily understood by a wider audience. Ideas need acceptance from large audiences within the organization to become reality. By simplifying explanations, we make ideas accessible to people with varying expertise, encouraging engagement. This avoids confusion, saves time, and promotes quicker comprehension and decision-making. Simple explanations also help uncover flaws, improve concepts, and aid retention, fostering innovation. This foundation allows for deeper concepts to be built upon.
 
-# [Architecture: How do we manage our data](https://nuneskris.github.io/publications/)
+# [Architecture: How do we manage our data](https://nuneskris.github.io/architecture/)
 In the foundation section, I defined a high-level aspirational vision of the data analytics capabilities required to deliver business value. Now, we need frameworks and solution concepts that can consistently deliver these capabilities. It is important to consider various factors that influence how data analytics solutions are designed and implemented.
 
 The architecture needs to consider each of these elements
@@ -25,11 +25,11 @@ The architecture needs to consider each of these elements
 * ***policies & standards*** - These are established norms, specifications, and rules that the architecture must comply with.
 
 
-# [Engineering](https://nuneskris.github.io/talks/)
+# [Engineering](https://nuneskris.github.io/engineering/)
 
 We need repeatable processes and patterns for designing, building, and maintaining systems that enable the architecture to collect, store, and process large volumes of data. These data pipelines must ensure that data is accessible, reliable, and efficiently available for analysis and decision-making. My goal is to demonstrate how tools and technologies can implement these processes and patterns throughout the data lifecycle, from source to destination, while maintaining quality, scalability, and security.
 
-# [Sandbox: Setting up tools](https://nuneskris.github.io/teaching/)
+# [Sandbox: Setting up tools](https://nuneskris.github.io/sandbox/)
 
 Credibility is key to any architect or data leader. This credibility needs to be earned by gaining knowledge of technology not by reading a sales pitch but by experiencing the technology. 
 

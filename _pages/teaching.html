@@ -1,7 +1,10 @@
 ---
 layout: archive
 title: "Technology"
-permalink: /teaching/
+permalink: /sandbox/
+redirect_from:
+  - /teaching/
+  - /teaching
 author_profile: true
 ---
 </br>
@@ -26,6 +29,6 @@ At the same time, it also helps to understand complexity and review the true pro
 
 {% include base_path %}
 
-{% for post in site.teaching reversed %}
+{% for post in site.sandbox reversed %}
   {% include archive-single.html %}
 {% endfor %}

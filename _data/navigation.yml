@@ -1,19 +1,19 @@
 # main links links
 main:
   - title: "Foundation"
-    url: /portfolio/
+    url: /foundation/
     
   - title: "Architecture"
-    url: /publications/
+    url: /architecture/
 
   - title: "Engineering"
-    url: /talks/    
+    url: /engineering/    
 
   - title: "Sandbox"
-    url: /teaching/    
+    url: /sandbox/    
        
   - title: "Machine Learning"
-    url: /year-archive/
+    url: /machine-learning/
     
   - title: "CV"
     url: /cv/

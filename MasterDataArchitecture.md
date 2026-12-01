@@ -1,17 +1,21 @@
 ---
 title: "My Master Data Management Reference Architecture"
-collection: publications
-permalink: /publication/MasterDataArchitecture
+collection: architecture
+permalink: /architecture/MasterDataArchitecture
 excerpt: 'Leverage Business Capability Maps for Data Domains'
 date: 2024-05-01
 venue: 'Master Data'
 tags:
   - Integration
   - Master Data
+redirect_from:
+  - /publication/MasterDataArchitecture
+  - /publication/MasterDataArchitecture/
+
 ---
 
 # Master Data Management Patterns
-Understanding the four main MDM patterns goes a long way toward building a viable architecture for managing master data. Most of the MDM implementations would fall within these four main patterns. There is an seperate [article](https://nuneskris.github.io/publication/MDMPatterns) which I have written on this topic.
+Understanding the four main MDM patterns goes a long way toward building a viable architecture for managing master data. Most of the MDM implementations would fall within these four main patterns. There is an seperate [article](https://nuneskris.github.io/architecture/MDMPatterns) which I have written on this topic.
 <img width="612" alt="image" src="/images/publications/MDMPatterns.png">
 
 # Master Data as a Product
