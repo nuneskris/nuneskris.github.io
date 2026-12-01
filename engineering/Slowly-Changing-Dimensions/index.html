@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Slowly Changing Dimensions - Type 2 with Glue, Pyspark and Iceberg — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" aria-current="page">Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/engineering/">Engineering</a></p>
+    <h1>Slowly Changing Dimensions - Type 2 with Glue, Pyspark and Iceberg</h1>
+    <p class="article-meta">
+      <span>SCD2</span>
+      <span>Data Modeling</span>
+      <time datetime="2024">June 1, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <img width="613" alt="image" src="https://github.com/user-attachments/assets/a072ec41-d8f2-4007-bca0-3130f122c2ac">
+<p>Demo tools: AWS, Glue Spark on a Iceberg Datalake House. We will be demonstrating to explainin a few best practices on slowly changing dimensions.</p>
+<h2>General Best Practices for SCD Implementation</h2>
+<ul>
+<li>
+<p>*<em><strong>Alignment with Business</strong></em> Ensure the business undertand the SCD rules for handling historical data and changes so that they understand and use dimensional data for reporting.
+There was major escalation in the reports providing wrong answers. After investigating it was uncovered that there was discrepencies in how SCD2 was developed and how BI reports consumed them.
+Documenting and naming the SCD related columns clearly so that folks understand how to use them goes a long way. (VALIDITY_STARTDATE, VALIDITY_ENDDATE).</p>
+</li>
+<li>
+<p>For large dimensions (I had one for product with more than 10B rows and I struggled with performance), we would need to partitions the data in a way that that SCD2 can perform efficiently. Remember, SCD2 is to be performed typically in the semantic layer and not in the presentation layer, were partition is done based on reporting query requirements.</p>
+</li>
+<li>
+<p>For Type 2, this includes effective start and end dates and use Appropriate Data Types: (DATE or TIMESTAMP) for start and end dates. Avoid using string representations of dates for these columns. This helps in leveraging multiple functions to make like easier.</p>
+</li>
+<li>
+<p>Adopt type2, as they are the most effiient unless business requirements dictate otherwise. I would still start with SCD2 as my first option.</p>
+</li>
+<li>
+<p>For Dimensions which change very often (like the one I worked on and struggled), have a process to archive data which may not be needed.</p>
+</li>
+<li>
+<p>Use bulk operations where possible to handle large volumes of data changes to efficiently handle Large Data Volumes. The below demo used spark on an ACID compliant table format Iceberg and this Lakehouses architecture makes life so simple.</p>
+</li>
+</ul>
+<h1>Demo</h1>
+<ul>
+<li>Step1: Source the delta changes.</li>
+<li>Step2: Get the difference in the data. This is done by Reading current data from Iceberg table and create aliases so that the column names dont conflict when we unioon changes and the updated current records.</li>
+<li>Step3: Filter rows that have changed</li>
+<li>Step4: Update the records in the current table which are impacted with the validity dates.</li>
+<li>Step5: Union the new records with the updated current records</li>
+</ul>
+<p>##set up
+We will be using the DataLakehouse use case which can be followed with.</p>
+<pre><code class="language-python">import sys
+from awsglue.transforms import *
+from awsglue.utils import getResolvedOptions
+from pyspark.context import SparkContext
+from awsglue.context import GlueContext
+from awsglue.job import Job
+from awsglue.dynamicframe import DynamicFrame
+from pyspark.sql.functions import col, to_date, current_date, lit
+
+## @params: [JOB_NAME]
+args = getResolvedOptions(sys.argv, ['JOB_NAME'])
+
+sc = SparkContext()
+glueContext = GlueContext(sc)
+spark = glueContext.spark_session
+job = Job(glueContext)
+job.init(args['JOB_NAME'], args)
+
+# New data (e.g., from a source system or a DataFrame)
+new_data = [
+ (2,      'Philipp',     'T',         'Egger-Up',  'X',           'M',     'F',    '603-610-2464',    'philipp.egger@itelo.info', 'philippm',    1000000002),
+ (1,      'Derrick',     'L',         'Magill-Up', 'M',           'M',     'T',     '630-374-0306',    'derrick.magill@itelo.info','derrickm',  1000000001)
+]
+
+columns= [
+'EMPLOYEEID','NAME_FIRST','NAME_MIDDLE','NAME_LAST','NAME_INITIALS', 'SEX', 'LANGUAGE', 'PHONENUMBER', 'EMAILADDRESS',             'LOGINNAME', 'ADDRESSID']
+
+new_df = spark.createDataFrame(new_data, columns)
+
+# Read current data from Iceberg table
+current_df = spark.read \
+    .format(&quot;iceberg&quot;) \
+    .load(&quot;glue_catalog.com_kfn_lakehouse_iceberg_play_erp.iceberg_employee&quot;) \
+    .filter(col(&quot;VALIDITY_ENDDATE&quot;) == '9999-12-31')\
+    .withColumnRenamed(&quot;NAME_FIRST&quot;, &quot;CURRENT_NAME_FIRST&quot;) \
+    .withColumnRenamed(&quot;NAME_MIDDLE&quot;, &quot;CURRENT_NAME_MIDDLE&quot;) \
+    .withColumnRenamed(&quot;NAME_LAST&quot;, &quot;CURRENT_NAME_LAST&quot;) \
+    .withColumnRenamed(&quot;NAME_INITIALS&quot;, &quot;CURRENT_NAME_INITIALS&quot;) \
+    .withColumnRenamed(&quot;SEX&quot;, &quot;CURRENT_SEX&quot;) \
+    .withColumnRenamed(&quot;LANGUAGE&quot;, &quot;CURRENT_LANGUAGE&quot;) \
+    .withColumnRenamed(&quot;PHONENUMBER&quot;, &quot;CURRENT_PHONENUMBER&quot;) \
+    .withColumnRenamed(&quot;EMAILADDRESS&quot;, &quot;CURRENT_EMAILADDRESS&quot;) \
+    .withColumnRenamed(&quot;LOGINNAME&quot;, &quot;CURRENT_LOGINNAME&quot;) \
+    .withColumnRenamed(&quot;ADDRESSID&quot;, &quot;CURRENT_ADDRESSID&quot;)
+
+# Join new data with current data to identify changes
+joined_df = new_df.join(current_df, on=&quot;EMPLOYEEID&quot;, how=&quot;left&quot;) \
+    .withColumn(&quot;VALIDITY_STARTDATE&quot;, current_date()) \
+    .withColumn(&quot;VALIDITY_ENDDATE&quot;, lit('9999-12-31').cast(&quot;date&quot;))
+
+# Filter rows that have changed
+changes_df = joined_df.filter(
+    (new_df[&quot;NAME_FIRST&quot;] != current_df[&quot;CURRENT_NAME_FIRST&quot;]) |
+    (new_df[&quot;NAME_MIDDLE&quot;] != current_df[&quot;CURRENT_NAME_MIDDLE&quot;]) |
+    (new_df[&quot;NAME_LAST&quot;] != current_df[&quot;CURRENT_NAME_LAST&quot;]) |
+    (new_df[&quot;NAME_INITIALS&quot;] != current_df[&quot;CURRENT_NAME_INITIALS&quot;]) |
+    (new_df[&quot;SEX&quot;] != current_df[&quot;CURRENT_SEX&quot;]) |
+    (new_df[&quot;LANGUAGE&quot;] != current_df[&quot;CURRENT_LANGUAGE&quot;]) |
+    (new_df[&quot;PHONENUMBER&quot;] != current_df[&quot;CURRENT_PHONENUMBER&quot;]) |
+    (new_df[&quot;EMAILADDRESS&quot;] != current_df[&quot;CURRENT_EMAILADDRESS&quot;]) |
+    (new_df[&quot;LOGINNAME&quot;] != current_df[&quot;CURRENT_LOGINNAME&quot;]) |
+    (new_df[&quot;ADDRESSID&quot;] != current_df[&quot;CURRENT_ADDRESSID&quot;])
+)
+
+# Update the current records to set validity_enddate
+updated_current_df = current_df.alias(&quot;current&quot;).join(
+    changes_df.select(&quot;EMPLOYEEID&quot;).alias(&quot;changes&quot;), on=&quot;EMPLOYEEID&quot;, how=&quot;inner&quot;
+).withColumn(&quot;VALIDITY_ENDDATE&quot;, current_date())
+
+# Union the new records with the updated current records
+final_df = changes_df.select(&quot;EMPLOYEEID&quot;, &quot;NAME_FIRST&quot;, &quot;NAME_MIDDLE&quot;, &quot;NAME_LAST&quot;, 'NAME_INITIALS', 'SEX', 'LANGUAGE', 'PHONENUMBER', 'EMAILADDRESS', 'LOGINNAME', 'ADDRESSID', &quot;VALIDITY_STARTDATE&quot;, &quot;VALIDITY_ENDDATE&quot;) \
+    .union(updated_current_df.select(&quot;EMPLOYEEID&quot;, 
+            col(&quot;CURRENT_NAME_FIRST&quot;).alias(&quot;NAME_FIRST&quot;), 
+            col(&quot;CURRENT_NAME_MIDDLE&quot;).alias(&quot;NAME_MIDDLE&quot;), 
+            col(&quot;CURRENT_NAME_LAST&quot;).alias(&quot;NAME_LAST&quot;), 
+            col(&quot;CURRENT_NAME_INITIALS&quot;).alias(&quot;NAME_INITIALS&quot;), 
+            col(&quot;CURRENT_SEX&quot;).alias(&quot;SEX&quot;), 
+            col(&quot;CURRENT_LANGUAGE&quot;).alias(&quot;LANGUAGE&quot;), 
+            col(&quot;CURRENT_PHONENUMBER&quot;).alias(&quot;PHONENUMBER&quot;), 
+            col(&quot;CURRENT_EMAILADDRESS&quot;).alias(&quot;EMAILADDRESS&quot;), 
+            col(&quot;CURRENT_LOGINNAME&quot;).alias(&quot;LOGINNAME&quot;), 
+            col(&quot;CURRENT_ADDRESSID&quot;).alias(&quot;ADDRESSID&quot;), 
+            &quot;VALIDITY_STARTDATE&quot;, 
+            &quot;VALIDITY_ENDDATE&quot;
+            ))
+
+# Write the final dataframe back to the Iceberg table
+final_df.write \
+    .format(&quot;iceberg&quot;) \
+    .mode(&quot;append&quot;) \
+    .save(&quot;glue_catalog.com_kfn_lakehouse_iceberg_play_erp.iceberg_employee&quot;)
+job.commit()
+</code></pre>
+<p>We can that table has add the 2 new rows and also set the old rows as invalid by setting an end date on the validity.</p>
+<p><img src="https://github.com/user-attachments/assets/6cedde02-2582-4bcf-bb2a-76a6e617c4a0" alt="image"></p>
+<h1>Additonal Thoughts.</h1>
+<p>SCD can be time consuming if there are frequent changes to the dimension. Adding IS_CURRENT flag helps quickly identify the current records without needing to evaluate date ranges. This can simplify queries and improve performance, especially when dealing with large datasets.</p>
+<p>Below is the code is much more efficient.</p>
+<pre><code class="language-python"># Update the current records to set validity_enddate and is_current flag
+updated_current_df = current_df.alias(&quot;current&quot;).join(
+    changes_df.select(&quot;EMPLOYEEID&quot;).alias(&quot;changes&quot;), on=&quot;EMPLOYEEID&quot;, how=&quot;inner&quot;
+).withColumn(&quot;VALIDITY_ENDDATE&quot;, current_date()) \
+ .withColumn(&quot;IS_CURRENT&quot;, lit(False))
+
+# Union the new records with the updated current records
+final_df = changes_df.select(&quot;EMPLOYEEID&quot;, &quot;NAME_FIRST&quot;, &quot;NAME_MIDDLE&quot;, &quot;NAME_LAST&quot;, 'NAME_INITIALS', 'SEX', 'LANGUAGE', 'PHONENUMBER', 'EMAILADDRESS', 'LOGINNAME', 'ADDRESSID', &quot;VALIDITY_STARTDATE&quot;, &quot;VALIDITY_ENDDATE&quot;) \
+    .withColumn(&quot;IS_CURRENT&quot;, lit(True)) \
+    .union(updated_current_df.select(&quot;EMPLOYEEID&quot;, col(&quot;CURRENT_NAME_FIRST&quot;).alias(&quot;NAME_FIRST&quot;), col(&quot;CURRENT_NAME_MIDDLE&quot;).alias(&quot;NAME_MIDDLE&quot;), col(&quot;CURRENT_NAME_LAST&quot;).alias(&quot;NAME_LAST&quot;), col(&quot;CURRENT_NAME_INITIALS&quot;).alias(&quot;NAME_INITIALS&quot;), col(&quot;CURRENT_SEX&quot;).alias(&quot;SEX&quot;), col(&quot;CURRENT_LANGUAGE&quot;).alias(&quot;LANGUAGE&quot;), col(&quot;CURRENT_PHONENUMBER&quot;).alias(&quot;PHONENUMBER&quot;), col(&quot;CURRENT_EMAILADDRESS&quot;).alias(&quot;EMAILADDRESS&quot;), col(&quot;CURRENT_LOGINNAME&quot;).alias(&quot;LOGINNAME&quot;), col(&quot;CURRENT_ADDRESSID&quot;).alias(&quot;ADDRESSID&quot;), &quot;VALIDITY_STARTDATE&quot;, &quot;VALIDITY_ENDDATE&quot;, &quot;IS_CURRENT&quot;))
+</code></pre>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

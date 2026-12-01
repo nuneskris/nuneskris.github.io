@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Collect - Extract and Load Patterns — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" aria-current="page">Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/architecture/">Architecture</a></p>
+    <h1>Collect - Extract and Load Patterns</h1>
+    <p class="article-meta">
+      <span>Processing</span>
+      
+      <time datetime="2024">May 1, 2024</time>
+    </p>
+    <p class="page-lead">Transfer data from source to taget</p>
+  </header>
+  <div class="prose">
+    <img src='/images/portfolio/ExtractLoad.png'>
+<p>One of the more complicated task in data processing is extracting data which is captured at the source, possiblly move it accross the network and load the data into a totally different type of system for analytics processing. By being aware of the patterns for accomplishing this, helps us to make better decions in designing systems to accomplish this.</p>
+<p>The Target system where the data is loaded can either be a schema-on-write where data needs to be loaded into a schema like relational-like databases or a schema-on-read database like cloud storage or HDFS.</p>
+<h1>Full Load</h1>
+<img width="612" alt="image" src="/images/portfolio/FullLoadPattern.png">
+<p>Every time the process runs, the entire data set is collected from the source into the target analytics system. This is the simplest pattern and I would recommend this for quick implementations where data is needed for analytics in short time and when the data is not too big. Note that ways we can evolve from this pattern to more sophisticated patterns.
+When do we use this pattern?</p>
+<ul>
+<li><em><strong>Initial Data Load</strong></em>: This is usually pattern we would need even if we adopt an incremental load during initial loads.</li>
+<li><em><strong>Data Reconciliation</strong></em>: There is a potential where the source and target of the extract and laod go out of sync and we would want to rebase them. The Full Load refresh can be use to rebase or reconcile our data.</li>
+<li><em><strong>Snapshot</strong></em>: When we want to create snaphots in time of the entire dataset for historical reporting, trend analysis, or auditing.</li>
+<li><em><strong>Operational Reporting</strong></em>: I have used fully loads for operational reporting when there is limited capabilities within the source application. Ideally the data would not require complex transformations and integration with data across the enterprise.</li>
+<li><em><strong>Backup, Recovery, Compliance</strong></em>: An abvious reason this pattern is used is when snapshots of the data is completed ingested into Cloud storage for Backup, Recovery, Compliance &amp; Audit.</li>
+<li><em><strong>Downstream Delta Processing</strong></em>: This pattern is also used as part of a larger data processing pipeline, where transformation components deal with processing deltas.</li>
+</ul>
+<h1><a href="https://nuneskris.github.io/engineering/Extract-Batch-Transfer">Delta Load</a></h1>
+<img width="612" alt="image" src="/images/portfolio/DeltaPattern.png">
+<p>Most often datasets get too big for full load, and collecting data changes will be able to scale. So, any new records in the source since the last sync are appended to the target database without modifying the data already existing. If a record is modified at the source, the new version is appended as a duplicate of the existing row. All incremental loads wihch are described going forward adopt this.</p>
+<p>This is an incremental extract pattern where the data is loaded into a target location which is isolated for the load cycle, without consideration of the previous loaded data. However the multiple deltas can be logically combined with the existing data to create the entire dataset. The delta pattern is very commonly used to ingest data into cloud data storage, which is then further processed by downstream data processing applications for datawrehouse and datalakes.</p>
+<ul>
+<li><em><strong>Landing Area</strong></em>: Most of the cloud ingestion patterns we use today uses this pattern where data is loaded into a cloud storage. We also call this the <a href="https://nuneskris.github.io/architecture/DataStore-RawLayer">raw layer and I have page on best practices in managing this layer</a>.</li>
+<li><em><strong>Data Science Layer</strong></em>: Many of the data science layers happens in this layer where raw data is ingested into this layer.</li>
+</ul>
+<h1><a href="https://nuneskris.github.io/engineering/IncrementalAppendLoad">Append Only Load</a></h1>
+<img width="612" alt="image" src="/images/portfolio/AppendLoadPattern.png">
+<p>The dataset in the target is continously incremented with the new data appended to it. The load’s main functionality is to be able to append the data to the end (logically) of the previous sync.</p>
+<ul>
+<li><em><strong>Immutable Target Database</strong></em>: This is another common dataset in the world of big data where the target databases are immutable and we can only add new data. Most of today’s landing zone uses this pattern where focus is on the extraction query offloading the data in a scallable cloud storage filesystems.</li>
+<li><em><strong>Log File Processing</strong></em>: This was one patterns which I have used for processing application logs by Splunk. It is very important to design a schema where logs files from multuiple systems can be combined especially timestamp.</li>
+<li><em><strong>Limited Load Processing Capabilities</strong></em>:</li>
+</ul>
+<p>I have a <a href="https://nuneskris.github.io/engineering/IncrementalAppendLoad">demo</a> on Append only extact and load of incremental data using Airbyte from a Postgres SQL Database into a Snowflake datawarehouse</p>
+<h1><a href="https://nuneskris.github.io/engineering/IncrementalLoadWithDemo">Upsert</a></h1>
+<img width="612" alt="image" src="/images/portfolio/UpsertIcon.png">
+<p>Upsert is a combination of “update” and “insert”. Simply explained, if a record exists, it is updated; if it does not exist, it is inserted. This is useful when dealing with datasets where records need to be both updated and newly inserted. Its is important to consider requirements in handling of primary keys or unique identifiers to match records to perform an update operation. I personally find the outcome of Append and duplicate the same as Upsert and use them interchanginly.</p>
+<p>This provides a simple that logic needed to handle both new and existing records for maintaining a single source of truth with the most current data.</p>
+<p>I have a <a href="https://nuneskris.github.io/engineering/IncrementalAppendLoad">demo</a> on Append and deduplicate or Upsert incremental data using Airbyte from a Postgres SQL Database into a Snowflake datawarehouse.</p>
+<h1><a href="https://nuneskris.github.io/engineering/Slowly-Changing-Dimensions">SCD2</a></h1>
+<img width="612" alt="image" src="/images/portfolio/SCD2Pattern.png">
+<p>Dimension modeling irrespective of the type of analytics modeling (dimensional vs wide) for analytics requires to track inserts, updates, and deletes of entities to allow querying these changes. SCD2 is when we track the change as a seperate row which I explain in a <a href="https://nuneskris.github.io/engineering/Slowly-Changing-Dimensions">demo</a> using Glue, Pyspark on a Iceberg Datalake. Most data warehousing processing tools such as DBT have multiple built in capabilities to handle SCD2 seemlessly.</p>
+<p>External Reference</p>
+<ol>
+<li><a href="https://nuneskris.github.io/engineering/IncrementalAppendLoad">https://nuneskris.github.io/engineering/IncrementalAppendLoad</a></li>
+<li><a href="https://nuneskris.github.io/engineering/Slowly-Changing-Dimensions">https://nuneskris.github.io/engineering/Slowly-Changing-Dimensions</a></li>
+<li><a href="https://nuneskris.github.io/engineering/IncrementalLoadWithDemo">https://nuneskris.github.io/engineering/IncrementalLoadWithDemo</a></li>
+<li><a href="https://nuneskris.github.io/engineering/IncrementalAppendLoad">https://nuneskris.github.io/engineering/IncrementalAppendLoad</a></li>
+<li><a href="https://nuneskris.github.io/engineering/Extract-Batch-Transfer">https://nuneskris.github.io/engineering/Extract-Batch-Transfer</a>)</li>
+</ol>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

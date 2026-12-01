@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Avro vs Parquet vs CSV Demo — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" aria-current="page">Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/engineering/">Engineering</a></p>
+    <h1>Avro vs Parquet vs CSV Demo</h1>
+    <p class="article-meta">
+      
+      <span>Do not wait for a schedule to trigger a pipeline</span>
+      <time datetime="2024">July 1, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <img width="612" alt="image" src="https://github.com/user-attachments/assets/cbda03bb-977d-4e3a-ad82-546317aedbb5">
+<p>I dont want to debate the pros and cons of Parquet and Avro. I will to a performance test.</p>
+<p>the <a href="https://github.com/nuneskris/FileFormatCompare.git">github</a>:</p>
+<h1>The data</h1>
+<p>Using the Parquet Best Practices. We will be using the SalesOrderItems whic has 1930 rows with the below schema.
+SALESORDERID: SALESORDERITEM: PRODUCTID: NOTEID: CURRENCY: GROSSAMOUNT:,NETAMOUNT: ,TAXAMOUNT: ,ITEMATPSTATUS: ,OPITEMPOS: ,QUANTITY: ,QUANTITYUNIT: ,DELIVERYDATE: int64</p>
+<pre><code class="language-python">import pandas as pd
+import pyarrow as pyar
+import pyarrow.parquet as pyarpq
+import pyarrow.dataset as pyards
+import pyarrow.csv as pyarcsv
+</code></pre>
+<h1>Large CSV File Generation</h1>
+<p>I used combinations of looping throgh files to generate a file with 15,440,000 (fifteen million, four hundred forty thousand) rows.
+Size of file: 6.52GB
+Type: CSV
+Obviously this took a long time to generate.
+After compression: 170.MB
+Compression ratio: ~40</p>
+<pre><code class="language-python"># Read the CSV file into a DataFrame
+csv_file_path = '/Users/krisnunes/Study/python/DataEngineering/DataLakeHouse/FileFormat/Avro/Play/SalesOrdersItems15440000.csv'  # Update with your CSV file path
+df = pd.read_csv(csv_file_path)
+print(f&quot;Check the original DataFrame:{len(df)}&quot;);
+# Duplicate the DataFrame
+df_duplicate = df.copy()
+
+# Optionally, modify the duplicated DataFrame to differentiate the records
+# Example: Add a suffix to the 'NOTEID' field in the duplicated DataFrame
+for i in range(1,4):
+    print(i)
+    df_duplicate['NOTEID'] = df_duplicate['NOTEID'] + f'_dup{i}'
+    # Combine the original and duplicated DataFrames
+    df_combined = pd.concat([df, df_duplicate], ignore_index=True)
+    df_duplicate = df_combined;
+
+# Check the combined DataFrame
+print(f&quot;Check the combined DataFrame:{len(df_combined)}&quot;);
+
+
+# Optionally, save the combined DataFrame to a new CSV file
+combined_csv_file_path = '/Users/krisnunes/Study/python/DataEngineering/DataLakeHouse/FileFormat/Avro/Play/DataFrame:3860000.csv'  # Update with your desired output CSV file path
+df_combined.to_csv(combined_csv_file_path, index=False)
+
+print(f'Combined data saved to {combined_csv_file_path}')
+
+# will use thi dataframe for conversion
+df_salesOrder = pd.read_csv('SalesOrdersItems15440000.csv')
+</code></pre>
+<h1>Parquet</h1>
+<p>I built the schema based on a previous demo and reusing it.
+SALESORDERID: int64,SALESORDERITEM: int64,PRODUCTID: string,NOTEID: string,CURRENCY: string,GROSSAMOUNT: int64,NETAMOUNT: double,TAXAMOUNT: double,ITEMATPSTATUS: string,OPITEMPOS: string,QUANTITY: int64,QUANTITYUNIT: string,DELIVERYDATE: int64
+Size of file: 11.1 MB
+Type: Parquet
+Time: &lt;1 min
+Compression Ratio: 600</p>
+<pre><code class="language-python"># reading the schema from the file
+myschema = pyarpq.read_schema(&quot;SalesOrderItems.metadata&quot;)
+
+# Convert the DataFrame to a PyArrow Table using the schema
+sales_order_table = pyar.Table.from_pandas(df_salesOrder, schema=myschema)
+pyarpq.write_table(
+    sales_order_table,
+    'SalesOrderItems_base.parquet'
+)
+</code></pre>
+<h2>Parquet: Time to read</h2>
+<p>Time: 40s</p>
+<pre><code class="language-python">df_parquetread = pd.read_parquet('SalesOrderItems_base.parquet') 
+print(len(df_parquetread))
+</code></pre>
+<h1>Avro: fastavro</h1>
+<p>Used a similar schema from Parquet. Used fastavro
+Size of file: 6.3 GB
+Type: avro
+Time: 6 mins
+Compression Ratio: 1.0
+After compression 178.MB
+Compression ratio: ~40</p>
+<pre><code class="language-python">import pandas as pd
+import fastavro
+import numpy as np
+
+# Define the Avro schema
+schema = {
+    &quot;type&quot;: &quot;record&quot;,
+    &quot;name&quot;: &quot;SalesOrder&quot;,
+    &quot;fields&quot;: [
+        {&quot;name&quot;: &quot;SALESORDERID&quot;, &quot;type&quot;: &quot;long&quot;},
+        {&quot;name&quot;: &quot;SALESORDERITEM&quot;, &quot;type&quot;: &quot;long&quot;},
+        {&quot;name&quot;: &quot;PRODUCTID&quot;, &quot;type&quot;: &quot;string&quot;},
+        {&quot;name&quot;: &quot;NOTEID&quot;, &quot;type&quot;: &quot;string&quot;},
+        {&quot;name&quot;: &quot;CURRENCY&quot;, &quot;type&quot;: &quot;string&quot;},
+        {&quot;name&quot;: &quot;GROSSAMOUNT&quot;, &quot;type&quot;: &quot;long&quot;},
+        {&quot;name&quot;: &quot;NETAMOUNT&quot;, &quot;type&quot;: &quot;double&quot;},
+        {&quot;name&quot;: &quot;TAXAMOUNT&quot;, &quot;type&quot;: &quot;double&quot;},
+        {&quot;name&quot;: &quot;ITEMATPSTATUS&quot;, &quot;type&quot;: &quot;string&quot;},
+        {&quot;name&quot;: &quot;OPITEMPOS&quot;, &quot;type&quot;: &quot;string&quot;},
+        {&quot;name&quot;: &quot;QUANTITY&quot;, &quot;type&quot;: &quot;long&quot;},
+        {&quot;name&quot;: &quot;QUANTITYUNIT&quot;, &quot;type&quot;: &quot;string&quot;},
+        {&quot;name&quot;: &quot;DELIVERYDATE&quot;, &quot;type&quot;: &quot;long&quot;}
+    ]
+}
+
+# Read the CSV file
+
+# Replace nan with an appropriate default value
+df = df_salesOrder.replace({np.nan: &quot;&quot;})
+
+# Convert the DataFrame to a list of dictionaries
+records = df.to_dict(orient='records')
+
+# Write the Avro file
+avro_file = 'output.avro'
+with open(avro_file, 'wb') as out:
+    fastavro.writer(out, schema, records)
+
+print(f&quot;CSV data has been successfully converted to {avro_file}&quot;)
+</code></pre>
+<h2>Avro: Time to read</h2>
+<p>Time: 40s</p>
+<pre><code class="language-python"># Path to the Avro file
+avro_file = 'output.avro'
+
+# Read the Avro file into a list of records
+records = []
+
+with open(avro_file, 'rb') as file:
+    reader = fastavro.reader(file)
+    for record in reader:
+        records.append(record)
+</code></pre>
+<h1>Avro: default avro library</h1>
+<p>Used a similar schema from Parquet. Used avro
+Size of file: 6.3 GB
+Type: avro
+Time: 11 mins
+Compression Ratio: 1.0</p>
+<pre><code class="language-python">import pandas as pd
+import avro.schema
+import avro.datafile
+import avro.io
+import io
+import numpy as np
+
+
+# Define the Avro schema
+schema_str = &quot;&quot;&quot;
+{
+  &quot;type&quot;: &quot;record&quot;,
+  &quot;name&quot;: &quot;SalesOrderItem&quot;,
+  &quot;fields&quot;: [
+    {&quot;name&quot;: &quot;SALESORDERID&quot;, &quot;type&quot;: &quot;long&quot;},
+    {&quot;name&quot;: &quot;SALESORDERITEM&quot;, &quot;type&quot;: &quot;long&quot;},
+    {&quot;name&quot;: &quot;PRODUCTID&quot;, &quot;type&quot;: &quot;string&quot;},
+    {&quot;name&quot;: &quot;NOTEID&quot;, &quot;type&quot;: &quot;string&quot;},
+    {&quot;name&quot;: &quot;CURRENCY&quot;, &quot;type&quot;: &quot;string&quot;},
+    {&quot;name&quot;: &quot;GROSSAMOUNT&quot;, &quot;type&quot;: &quot;long&quot;},
+    {&quot;name&quot;: &quot;NETAMOUNT&quot;, &quot;type&quot;: &quot;double&quot;},
+    {&quot;name&quot;: &quot;TAXAMOUNT&quot;, &quot;type&quot;: &quot;double&quot;},
+    {&quot;name&quot;: &quot;ITEMATPSTATUS&quot;, &quot;type&quot;: &quot;string&quot;},
+    {&quot;name&quot;: &quot;OPITEMPOS&quot;, &quot;type&quot;: &quot;string&quot;},
+    {&quot;name&quot;: &quot;QUANTITY&quot;, &quot;type&quot;: &quot;long&quot;},
+    {&quot;name&quot;: &quot;QUANTITYUNIT&quot;, &quot;type&quot;: &quot;string&quot;},
+    {&quot;name&quot;: &quot;DELIVERYDATE&quot;, &quot;type&quot;: &quot;long&quot;}
+  ]
+}
+&quot;&quot;&quot;
+# Replace nan with an appropriate default value
+df_salesOrdersamll = df_salesOrder.replace({np.nan: &quot;&quot;})
+
+print(len(df_salesOrdersamll))
+
+schema = avro.schema.Parse(schema_str)
+# Convert the DataFrame to a list of dictionaries
+records = df_salesOrdersamll.to_dict(orient='records')
+
+# Write the Avro file
+avro_file = 'output.avro'
+with open(avro_file, 'wb') as out:
+    writer = avro.datafile.DataFileWriter(out, avro.io.DatumWriter(), schema)
+    for record in records:
+        writer.append(record)
+    writer.close()
+</code></pre>
+<p><img src="https://github.com/user-attachments/assets/f1b9ec2a-eb9e-46a1-b521-ff4215262fcb" alt="image"></p>
+<p>It is obvious why Parquet performed better. I am sure we can fine tune things. But out of the box, parquet wins a flawless victory.</p>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

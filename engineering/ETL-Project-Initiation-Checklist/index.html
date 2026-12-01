@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data Engineering Project Initiation Checklist — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" aria-current="page">Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/engineering/">Engineering</a></p>
+    <h1>Data Engineering Project Initiation Checklist</h1>
+    <p class="article-meta">
+      
+      <span>Tutorial</span>
+      <time datetime="2019">March 1, 2019</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <p>Some upfront work is required to ensure the success of data engineering projects. I have used this checklist to provide a framework for collaborating with multiple stakeholders to define clear requirements and designs.</p>
+<h2>Acquisition</h2>
+<ul>
+<li>Are the data sources external to the cloud? If so, we need an ingestion design (compressed/encrypted data from external sources) which adds complexity to the overall solution.</li>
+<li>Regardless of the extraction pattern (Delta, Full Load), it is recommended to use a data file landing stage on cloud storage for roll-back, archival (raw data), and audit purposes.</li>
+<li>Establish standard tools and SLAs with extraction/source teams that significantly impact timelines and the quality of initial deliveries.</li>
+<li>Is data encrypted in-flight/at-rest? Is the security architecture built around acquiring the data, with a regular audit process to ensure compliance?</li>
+<li>Establish the frequency of data extraction from sources to the system based on entity type, reporting needs, and source system constraints. This should be handled on a case-by-case basis as one size does not fit all.</li>
+<li>Can delta-loads be extracted from the source system?</li>
+<li>When starting, it’s recommended to extract only the necessary data from source systems to avoid overwhelm. Do we have a list of tables that need extraction?</li>
+<li>What format (type, compression, size, etc.) should the extracted data be in?</li>
+<li>How much reliability needs to be built into the extraction process?</li>
+</ul>
+<h2>Transformation/Processing</h2>
+<ul>
+<li>What stages (Logical Partitions) do we have within the Data lake? Clear partitions are needed for computing needs, security, and risk profile separation.</li>
+<li>Is there personal or sensitive data that needs anonymization or concealment to protect privacy and ensure regulatory compliance?</li>
+<li>Are there clear data cleansing requirements? Do we need to use data-profiling tools to scan for missing or inaccurate values, poorly structured fields, and ensure Accuracy, Completeness, Consistency, Timeliness, Validity, Uniqueness?</li>
+<li>Do we have a canonical data model to represent main subject areas? What is the data model impedance between the data source model and the target canonical model?</li>
+<li>How many types of consumers are there for the single source of truth (canonical data)?</li>
+<li>What are the decision criteria for selecting the technology stack for processing data?</li>
+<li>Is there a dimensional model in place?</li>
+<li>Do we have an estimate of the volume of data to be processed? What performance considerations need to be addressed accordingly?</li>
+<li>Is there a design to handle slowly changing dimensions? This impacts the SCD type.</li>
+<li>Do we need to maintain a data catalog or schemas? Is there a mapping between final reports and tables?</li>
+<li>Are there governance requirements that need to be included?</li>
+<li>Reliability should be built into the pipelines.</li>
+</ul>
+<h2>Serving</h2>
+<ul>
+<li>How many reports do we have, and are the requirements clear?</li>
+<li>Is there a logical grouping of reports from a development perspective?</li>
+<li>Do we have a mapping between reports and data requirements?</li>
+<li>The serving data model should follow the rule of thumb: one query to one table.</li>
+<li>Separate self-service/ad-hoc reporting from high-frequency operational reporting.</li>
+</ul>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

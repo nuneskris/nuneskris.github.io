@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Collect: Data Profiling — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" aria-current="page">Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/architecture/">Architecture</a></p>
+    <h1>Collect: Data Profiling</h1>
+    <p class="article-meta">
+      <span>Processing</span>
+      
+      <time datetime="2024">May 1, 2024</time>
+    </p>
+    <p class="page-lead">Data profiling is essential for understanding the quality, structure, and consistency of data</p>
+  </header>
+  <div class="prose">
+    <p>Data profiling is an essential first step in understanding the quality, structure, and consistency of data. Profiling helps to reduce the risk of errors and failures in the ETL process by identifying and addressing potential issues upfront. Understanding data volume and complexity helps in optimizing ETL processes for better performance and resource utilization. Many projects fail to pay attention to this phase and struggle with surprises that could have been identified and planned for early on.</p>
+<blockquote>
+<p>Implementation Tip: Remember, this is a quick exercise to scope the time and effort required. Use data profiling tools that automate profiling. I’ve seen engineers build SQL scripts to profile data, wasting time and money. Most modern tools offer comprehensive profiling capabilities like statistical analysis, pattern recognition, and anomaly detection.</p>
+</blockquote>
+<p>Thought it is strictly not a data catalog tool, I have <a href="https://nuneskris.github.io/sandbox/GreatExpectations">demo on Great Expectations</a> on setting up the tool to profile a datasource and publishing documentation. This tool is still in the developer’s realm but I am not complaining about it.</p>
+<blockquote>
+<p>Implementation Tip: The findings need to be reviewed and signed off by business and data owners to validate the understanding of the data context. The architect needs to be accountable for the deliverables from this phase. There may be more uncovered as we start building the pipelines, necessitating updates to the profiling results and regular reviews by stakeholders. Use the deliverables to communicate and collaborate with business stakeholders; it should not be hidden within the data engineering team.</p>
+</blockquote>
+<p>There are 3 main types of information we profile for are</p>
+<ol>
+<li>structural</li>
+<li>content</li>
+<li>relationship information</li>
+</ol>
+<p>Below is a template I have used to much success in multiple occasions.</p>
+<h2>Dataset Information:</h2>
+<p>Provide information about the dataset as a whole. It will include multiple tables.</p>
+<ul>
+<li>Dataset Name:  ex: Customer Data</li>
+<li>Source System Name:  ex: CRM</li>
+<li>Source System Data SME Name: <a href="mailto:Tom.Hardy@kfnstudyorg.com">Tom.Hardy@kfnstudyorg.com</a></li>
+<li>Source System Integration Maintenance Engineer Name: <a href="mailto:Iris.Murdoch@kfnstudyorg.com">Iris.Murdoch@kfnstudyorg.com</a></li>
+<li>Amount of support needed by Source Integration Maintenance Engineer</li>
+<li>Number of Tables to be extracted.</li>
+<li>Links to existing documentation of the source table.</li>
+<li>Date of Analysis:  ex: 2024-07-17</li>
+<li>Analyst Name:  ex: Kris Nunes</li>
+</ul>
+<h2>Table Information</h2>
+<ul>
+<li>Table Name:  ex: Customers</li>
+<li>Description:  ex: Contains customer details</li>
+<li>Primary Key:  ex: customer_id</li>
+<li>Foreign Keys: ex:  None</li>
+<li>Number of Rows:  ex: 100,000</li>
+<li>Number of Columns: ex:  12</li>
+</ul>
+<h2>Column Information</h2>
+<table>
+<thead>
+<tr>
+<th>Column Name</th>
+<th>Data Type</th>
+<th>Format/Pattern</th>
+<th>Null Values Allowed</th>
+<th>Unique Values</th>
+<th>Default Value</th>
+<th>Constraints</th>
+<th>Comments</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>customer_id</td>
+<td>INT</td>
+<td></td>
+<td>No</td>
+<td>Yes</td>
+<td>None</td>
+<td>PRIMARY KEY</td>
+<td></td>
+</tr>
+<tr>
+<td>first_name</td>
+<td>STRING</td>
+<td></td>
+<td>No</td>
+<td>No</td>
+<td>None</td>
+<td>NOT NULL</td>
+<td></td>
+</tr>
+<tr>
+<td>last_name</td>
+<td>STRING</td>
+<td></td>
+<td>No</td>
+<td>No</td>
+<td>None</td>
+<td>NOT NULL</td>
+<td></td>
+</tr>
+<tr>
+<td>email</td>
+<td>STRING</td>
+<td>Email format</td>
+<td>No</td>
+<td>Yes</td>
+<td>None</td>
+<td>UNIQUE</td>
+<td></td>
+</tr>
+<tr>
+<td>phone_number</td>
+<td>STRING</td>
+<td>(###) ###-####</td>
+<td>Yes</td>
+<td>No</td>
+<td>None</td>
+<td></td>
+<td>Some missing values</td>
+</tr>
+<tr>
+<td>birthdate</td>
+<td>DATE</td>
+<td>YYYY-MM-DD</td>
+<td>Yes</td>
+<td>No</td>
+<td>None</td>
+<td></td>
+<td>Some dates are in the future</td>
+</tr>
+<tr>
+<td>join_date</td>
+<td>DATE</td>
+<td>YYYY-MM-DD</td>
+<td>No</td>
+<td>No</td>
+<td>CURRENT_DATE</td>
+<td>NOT NULL</td>
+<td></td>
+</tr>
+<tr>
+<td>address</td>
+<td>STRING</td>
+<td></td>
+<td>Yes</td>
+<td>No</td>
+<td>None</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>city</td>
+<td>STRING</td>
+<td></td>
+<td>Yes</td>
+<td>No</td>
+<td>None</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>state</td>
+<td>STRING</td>
+<td></td>
+<td>Yes</td>
+<td>No</td>
+<td>None</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>zip_code</td>
+<td>STRING</td>
+<td>#####</td>
+<td>Yes</td>
+<td>No</td>
+<td>None</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>country</td>
+<td>STRING</td>
+<td>No</td>
+<td>No</td>
+<td>‘USA’</td>
+<td>NOT NULL</td>
+<td>DEFAULT ‘USA’</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h3>Numeric Columns</h3>
+<p>Provide summary statistics (mean, median, mode, range, standard deviation).</p>
+<ul>
+<li>Distribution of values (min, max, mean, standard deviation)</li>
+<li>Presence of outliers</li>
+</ul>
+<h3>Categorical Columns</h3>
+<p>Provide frequency distribution and mode.</p>
+<ul>
+<li>Frequency distribution of categories
+<ul>
+<li>ex: state: 50 unique values (US states)</li>
+</ul>
+</li>
+<li>Most common and least common values
+<ul>
+<li>ex: country: 1 unique value (‘USA’)</li>
+</ul>
+</li>
+</ul>
+<h3>Date/Time Columns.</h3>
+<p>Date format issues plague ETL projects. Ensure this is handled early.</p>
+<ul>
+<li>
+<p>Range of dates</p>
+</li>
+<li>
+<p>Frequency of dates</p>
+</li>
+<li>
+<p>Format and Pattern Analysis</p>
+<ul>
+<li>ex : birthdate: Range from 1900-01-01 to 2024-07-01</li>
+<li>ex : join_date: Range from 2010-01-01 to 2024-07-17</li>
+</ul>
+</li>
+</ul>
+<h3>String Columns</h3>
+<p>List any columns where data types are inconsistent or need standardization if standardization is required. Also ensure special charecters, new line charecters are all removed as they will cause issues downstream.</p>
+<ul>
+<li>
+<p>Common patterns (e.g., email format, phone number format)</p>
+</li>
+<li>
+<p>Regular expressions used to identify patterns</p>
+<ul>
+<li>ex : email: Valid email pattern, 5% of emails have invalid format.</li>
+<li>ex: phone_number: (###) ###-#### format, 10% missing or malformed.</li>
+</ul>
+</li>
+</ul>
+<h3>Relationship Analysis</h3>
+<ul>
+<li>Ensure integrity between tables by checking foreign key constraints.</li>
+</ul>
+<h3>Foreign Key Relationships: Ensure integrity between tables by checking foreign key constraints.</h3>
+<p>Note any discrepancies in foreign key relationships.</p>
+<ul>
+<li>Parent Table and Column</li>
+<li>Child Table and Column</li>
+<li>Referential Integrity Constraints (e.g., CASCADE, SET NULL)</li>
+</ul>
+<h3>Join Conditions:</h3>
+<ul>
+<li>Common join conditions used with other tables</li>
+<li>Cardinality of relationships (one-to-one, one-to-many, many-to-many)</li>
+<li>Anomalies and Observations</li>
+</ul>
+<h3>Missing Values: List columns with missing values and the percentage of missing values.</h3>
+<ul>
+<li>
+<p>Columns with missing values</p>
+</li>
+<li>
+<p>Percentage of missing values per column</p>
+<ul>
+<li>ex : phone_number: 10% missing</li>
+<li>ex : birthdate: 2% missing</li>
+<li>ex : address, city, state, zip_code: 15% missing collectively.</li>
+</ul>
+</li>
+</ul>
+<h3>Duplicate Values: Identify any duplicate rows or duplicate values in unique columns.</h3>
+<ul>
+<li>Columns with duplicate values</li>
+<li>Number of duplicate rows
+<ul>
+<li>No duplicate primary key values (customer_id).</li>
+</ul>
+</li>
+</ul>
+<h3>Data Quality Issues:</h3>
+<p>List all detected data inconsistencies and note any obvious errors in the data (e.g., negative values for age).</p>
+<ul>
+<li>
+<p>Inconsistent data formats</p>
+</li>
+<li>
+<p>Invalid values (e.g., negative ages, dates in the future)</p>
+</li>
+<li>
+<p>Any other anomalies observed</p>
+<ul>
+<li>ex : 5% of email values have an invalid format.</li>
+<li>ex: Some birthdate values are in the future, indicating incorrect data.</li>
+</ul>
+</li>
+</ul>
+<h2>Closing Notes</h2>
+<ul>
+<li>It is important for the data architect to summarize the the issues and provide an estimate on the effort required by downstream processing systems to fix the issues.</li>
+<li>Include Overall Data Quality and provide recommendations for improvement which will trigger detailed requirements. Suggest steps to improve data quality.</li>
+<li>Add Any additional observations such contraints enforced by the data, risks identified and any support needed to resolve the risks.</li>
+<li>Finally there needs to be clarity on who would be fixing issues. Source applications vs Data engineering team.</li>
+</ul>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

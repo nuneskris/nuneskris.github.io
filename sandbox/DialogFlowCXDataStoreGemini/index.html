@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GCP DialogFlowCX Data store LLM generated agent responses based Knowledgebase in Storage. — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" aria-current="page">Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/sandbox/">Sandbox</a></p>
+    <h1>GCP DialogFlowCX Data store LLM generated agent responses based Knowledgebase in Storage.</h1>
+    <p class="article-meta">
+      <span>DialogflowCX</span>
+      <span>AI/ML</span>
+      <time datetime="2024">August 16, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <img width="740" alt="image" src="https://github.com/user-attachments/assets/5e167eaf-b5f4-486a-a513-0a38214bc7e5">
+<p>This is a continuation of the DialogFLowCX Sandbox setup which I had detailed in the page: <a href="https://nuneskris.github.io/sandbox/DialogFlowCX">GCP DialogFlowCX: Setup, Flow, Intent, Entities and Parameters</a></p>
+<p>I have built a integration of Cloud Function and Spanner as a Webhook to DiaglowFlowCX in this page: <a href="https://nuneskris.github.io/engineering/ConversationAIDialogflowCXWebhooks">ConversationAI: Integrating DialogflowCX with backends data sources using webhooks</a></p>
+<p>I will be continuing the sandbox in this page to bring in AI Capabilitieis into DialogFlowCX. I will create a Data Store Vertex AI Agent, which can be based on various sources like Cloud Storage, websites, or other data sources. I will be using Cloud Storage. When a user interacts with your agent, the agent would need to access information from the data store or knowledge base to provide a relevant response. Vertex AI provides conversational AI capabilities to the agent’s responses to specific information stored in a data store.</p>
+<h1>Creat a knowledge base in Cloud Storage</h1>
+<p>I copied multiple files from my githubpages over to Cloud Storage.</p>
+<p><img src="https://github.com/user-attachments/assets/60cb288c-921a-4ba7-89bf-a507db77073f" alt="image"></p>
+<p><img src="https://github.com/user-attachments/assets/7b8e87d0-a466-4f75-b148-a4ac234fd9ef" alt="image"></p>
+<h1>Create a DataStore Agent</h1>
+<p>Data store agents are a special type of Dialogflow agent that can provide LLM generated agent responses based on your website content and uploaded data.</p>
+<p>We just need to select the folder and we are good to go. There were around 60 files and it took just a few minutes to index.</p>
+<p>I wanted to index my github pages but thats for another time.</p>
+<p><img src="https://github.com/user-attachments/assets/d948f513-f52d-43bd-83cf-e240ed558dc8" alt="image"></p>
+<h1>Connect the DataStore Agent to the DialogFlowCX Flow App</h1>
+<p><img src="https://github.com/user-attachments/assets/ae2e9426-59ae-4fb7-ae96-d7a0edccb6e4" alt="image"></p>
+<p>This is a very simple step. I have a page “Knowledge base” which I will use. Under StateHandler (Documentation is very poor on this) we can add data stores.
+Select the Data Store App.</p>
+<p><img src="https://github.com/user-attachments/assets/017d0c53-3a1c-4849-8f82-c7acd311350a" alt="image"></p>
+<h1>Selecting the Generative AI which we be applied on the DataStore Agent</h1>
+<p>Under the Agent Settings, proceed to the Generative AI section, and then to DataStore.</p>
+<ol>
+<li>Low Grounding score. Know more below.</li>
+<li>Selected gemini1.0pro001 as the prompt</li>
+<li>Fall back was default to use generative AI</li>
+</ol>
+<p><img src="https://github.com/user-attachments/assets/de639667-445f-49c9-a5d1-5f77b0e91a58" alt="image">
+<img src="https://github.com/user-attachments/assets/2adec5ca-8ebe-4481-955e-563dd570fa45" alt="image"></p>
+<h1>Testing the agent</h1>
+<p><img src="https://github.com/user-attachments/assets/d987a963-4ef7-4cc5-bb38-dab4ef24a708" alt="image"></p>
+<h1>Playing with Grounding Score</h1>
+<p>Grounding means that the agent’s responses are not just generic or made up, but are grounded in real, factual information retrieved from the data store. In other words, the agent uses the data store to “ground” its responses. This means it retrieves specific information from the data store and uses it to formulate its answers</p>
+<p>The “grounding score” is a measure of how confident the system is that the chatbot’s response is based on real, factual information from a knowledge base.</p>
+<h2>Low Grounding Score</h2>
+<ul>
+<li>Dialogflow CX has low confidence that the response is grounded in the knowledge base. This could mean that the system didn’t find any relevant information or that the information it found was not very strong.</li>
+<li>Responses with low grounding scores might be less accurate or might contain information that is not fully supported by the knowledge base.</li>
+<li>Users might be less likely to trust a chatbot that provides responses with low grounding scores.</li>
+</ul>
+<h3>Test 1: Direct questions which I know I have a paragraph on.: Passed</h3>
+<blockquote>
+<p>Side Note: NLU (another component of DialogFlowCX) was not able to handle a spelling mistake which I thought it should have. But maybe not.</p>
+</blockquote>
+<p><img src="https://github.com/user-attachments/assets/aab1880a-4576-475a-ab3d-3c05f3efae31" alt="image"></p>
+<p>I did a compare and it made my answer better.</p>
+<p><img src="https://github.com/user-attachments/assets/ee09735d-739e-4119-a659-2b41e17e88a6" alt="image"></p>
+<h3>Test 2: Question which I have a page but not a paragraph: Passed</h3>
+<p><img src="https://github.com/user-attachments/assets/94123333-5d47-408a-8f3e-5fb2d272afbe" alt="image"></p>
+<p>A more complex question like best practices would be difficult and it was not able to provide one.</p>
+<p>For what is parquet, I dont remember giving such a detailed description on what is parquet. I am wondering if the fall back is kicking in. I will comfirm later.</p>
+<h2>High Grounding Score</h2>
+<ul>
+<li>Dialogflow CX has a high level of confidence that the chatbot’s response is grounded in the knowledge base. This means the system has found relevant information in the knowledge base that supports the response.</li>
+<li>Responses with high grounding scores are more likely to be accurate and factual.</li>
+<li>Users are more likely to trust a chatbot that provides responses with high grounding scores.</li>
+</ul>
+<h3>Test 1: Direct questions which I know I have a paragraph on.: Not sure</h3>
+<p>No difference between High and Low</p>
+<p><img src="https://github.com/user-attachments/assets/ec51c067-6c7a-4900-a168-7b6143772b00" alt="image"></p>
+<h3>Test 2: Question which I have a page but not a paragraph: Not sure</h3>
+<p>the answer was less descriptive.</p>
+<p><img src="https://github.com/user-attachments/assets/d1e117af-f8b5-49e4-89bc-31c1bfcaab04" alt="image"></p>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

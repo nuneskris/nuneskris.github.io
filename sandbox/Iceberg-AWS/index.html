@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Iceberg on AWS: Part 1 - Hello World — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" aria-current="page">Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/sandbox/">Sandbox</a></p>
+    <h1>Iceberg on AWS: Part 1 - Hello World</h1>
+    <p class="article-meta">
+      <span>Iceberg</span>
+      <span>Lakehouse</span>
+      <time datetime="2024">February 1, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <img width="354" alt="image" src="/images/teachings/iceberg/IcebergAWS.png">
+<p>You pay for what you get! Getting things started with Iceberg on AWS was a beeeze. I was actaully plesantly supprised to find out the Iceberg is a first class table format along with AWS Glue. They must be seing promise with the technology.</p>
+<h1>Setup</h1>
+<ol>
+<li>AWS Glue can create Iceberg Tables directily</li>
+</ol>
+<p><img src="https://github.com/user-attachments/assets/c89b44a7-d8bc-4b34-b78b-d2dae3a62c6e" alt="image"></p>
+<ol start="2">
+<li>Setup a bucket</li>
+<li>Setting up a schema</li>
+</ol>
+<pre><code class="language-json">[
+  {
+    &quot;Name&quot;: &quot;NAME_FIRST&quot;,
+    &quot;Type&quot;: &quot;string&quot;,
+    &quot;Comment&quot;: &quot;&quot;
+  },
+  {
+    &quot;Name&quot;: &quot;NAME_MIDDLE&quot;,
+    &quot;Type&quot;: &quot;string&quot;,
+    &quot;Comment&quot;: &quot;&quot;
+  },
+  {
+    &quot;Name&quot;: &quot;NAME_LAST&quot;,
+    &quot;Type&quot;: &quot;string&quot;,
+    &quot;Comment&quot;: &quot;&quot;
+  },
+  {
+    &quot;Name&quot;: &quot;NAME_INITIALS&quot;,
+    &quot;Type&quot;: &quot;string&quot;,
+    &quot;Comment&quot;: &quot;&quot;
+  },
+  {
+    &quot;Name&quot;: &quot;SEX&quot;,
+    &quot;Type&quot;: &quot;string&quot;,
+    &quot;Comment&quot;: &quot;&quot;
+  },
+  {
+    &quot;Name&quot;: &quot;LANGUAGE&quot;,
+    &quot;Type&quot;: &quot;string&quot;,
+    &quot;Comment&quot;: &quot;&quot;
+  },
+  {
+    &quot;Name&quot;: &quot;PHONENUMBER&quot;,
+    &quot;Type&quot;: &quot;string&quot;,
+    &quot;Comment&quot;: &quot;&quot;
+  },
+  {
+    &quot;Name&quot;: &quot;EMAILADDRESS&quot;,
+    &quot;Type&quot;: &quot;string&quot;,
+    &quot;Comment&quot;: &quot;&quot;
+  },
+  {
+    &quot;Name&quot;: &quot;LOGINNAME&quot;,
+    &quot;Type&quot;: &quot;string&quot;,
+    &quot;Comment&quot;: &quot;&quot;
+  },
+  {
+    &quot;Name&quot;: &quot;ADDRESSID&quot;,
+    &quot;Type&quot;: &quot;int&quot;,
+    &quot;Comment&quot;: &quot;&quot;
+  },
+  {
+    &quot;Name&quot;: &quot;VALIDITY_STARTDATE&quot;,
+    &quot;Type&quot;: &quot;int&quot;,
+    &quot;Comment&quot;: &quot;&quot;
+  },
+  {
+    &quot;Name&quot;: &quot;VALIDITY_ENDDATE&quot;,
+    &quot;Type&quot;: &quot;int&quot;,
+    &quot;Comment&quot;: &quot;&quot;
+  }
+]
+</code></pre>
+<p>AWS automatically create a folder called metadata
+<img src="https://github.com/user-attachments/assets/98b92f80-6e8f-488b-b732-f516e06a1629" alt="image"></p>
+<p><img src="https://github.com/user-attachments/assets/b14d6fd7-7b46-4d22-a8a6-bb9b465406eb" alt="image"></p>
+<p>Use Athena Query Editor to interact with the table (Note: I adjuested some names.</p>
+<pre><code class="language-sql">DESCRIBE AWSDataCatalog.com_kfn_study_aws_iceberg_play_database_erp.employees;
+
+INSERT INTO AWSDataCatalog.com_kfn_study_aws_iceberg_play_database_erp.employees VALUES (
+    'name_first', 'name_middle', 'name_last', 'name_initials', 'sex',
+    'language', 'phonenumber', 'emailaddress', 'loginname', 
+    1234345, 20241010, 20241212 
+);
+
+SELECT * FROM AWSDataCatalog.com_kfn_study_aws_iceberg_play_database_erp.employees;
+</code></pre>
+<p><img src="https://github.com/user-attachments/assets/5b7de8a9-4490-4e94-aad7-0cde9aca20a4" alt="image"></p>
+<p>There is a new folder created in the bucket along with the metadata folder</p>
+<p><img src="https://github.com/user-attachments/assets/7f3d0ca8-002b-4c5e-a46d-56be02cbdfbb" alt="image"></p>
+<p><img src="https://github.com/user-attachments/assets/44dff1dd-55ec-45a1-b13d-1b42b6016a8a" alt="image"></p>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

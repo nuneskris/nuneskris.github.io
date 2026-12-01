@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Snowflake Implementation Notes — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" aria-current="page">Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/engineering/">Engineering</a></p>
+    <h1>Snowflake Implementation Notes</h1>
+    <p class="article-meta">
+      
+      <span>Tutorial</span>
+      <time datetime="2020">March 1, 2020</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <h1>Virtual Warehouses</h1>
+<ul>
+<li>Standard</li>
+<li>Snowpark-optimized</li>
+<li>A warehouse provides the required resources, such as CPU, memory, and temporary storage, to perform operations in a Snowflake session such as SQL SELECT Queries and DML statements [DELETE, INSERT, UPDATE, COPY INTO (both loading and unloading)]</li>
+<li>XSMALL default when we use CREATE WAREHOUSE command</li>
+<li>XLARGE default when we use Web Interface</li>
+<li>per-second billing with minimum 60 second</li>
+<li>Increasing the size of a warehouse does not always improve data loading performance. </li>
+<li>The size of a warehouse can impact the amount of time required to execute queries submitted to the warehouse, particularly for larger, more complex queries. In general, query performance scales with warehouse size because larger warehouses have more compute resources available to process queries.</li>
+<li>Larger is not necessarily faster for small, basic queries.</li>
+<li>Auto-suspension and Auto-resumption
+<ul>
+<li>By default, auto-suspend and auto-resume is enabled. </li>
+</ul>
+</li>
+<li>STATEMENT_QUEUED_TIMEOUT_IN_SECONDS</li>
+<li>STATEMENT_TIMEOUT_IN_SECONDS</li>
+<li>If queries are queuing more than desired, another warehouse can be created and queries can be manually redirected to the new warehouse. In addition, resizing a warehouse can enable limited scaling for query concurrency and queuing; however, warehouse resizing is primarily intended for improving query performance.</li>
+<li>To enable fully automated scaling for concurrency, Snowflake recommends multi-cluster warehouses, which provide essentially the same benefits as creating additional warehouses and redirecting queries, but without requiring manual intervention.</li>
+<li>Multi-cluster warehouses are an Enterprise Edition feature.</li>
+<li>When a session is initiated in Snowflake, the session does not, by default, have a warehouse associated with it. Until a session has a warehouse associated with it, queries cannot be submitted within the session.</li>
+<li>A default warehouse can be specified when creating or modifying the user, either through the web interface or using CREATE USER/ALTER USER.</li>
+</ul>
+<p>Enterprise:</p>
+<ul>
+<li>Standard +</li>
+<li>Multi-cluster</li>
+<li>90 day time travel</li>
+<li>Materialized views</li>
+<li>Search Optimization</li>
+<li>Dynamic Data Masking</li>
+<li>External Data tokenization</li>
+<li>Annual Rekeying of external data</li>
+</ul>
+<p>Business Critical</p>
+<ul>
+<li>Enterprise +</li>
+<li>HIPPA</li>
+<li>PCI</li>
+<li>Tri-secret customer managed keys</li>
+<li>Private Link for AWS, Azure, GCP</li>
+<li>Database failover and failback</li>
+</ul>
+<p>VPS</p>
+<ul>
+<li>BC +</li>
+<li>Customer Dedicated Virtual Servers where encrypt key in in-house</li>
+<li>Customer Dedicated Metadata store</li>
+</ul>
+<p>Multicluster</p>
+<ul>
+<li>Maximum number of clusters, greater than 1 (up to 10).</li>
+<li>Maximized vs AutoScale
+Scaling Policy</li>
+<li>Standard (default):
+<ul>
+<li>Prevents/minimizes queuing by favoring starting additional clusters over conserving credits.</li>
+<li>Warehouse Shuts Down: After 2 to 3 consecutive successful checks performed at 1 min intervals</li>
+<li>Starts: The first cluster starts immediately when either a query is queued or the system detects that there’s one more query than the currently-running clusters can execute. (Waits 20 seconds)</li>
+</ul>
+</li>
+<li>Economy:
+<ul>
+<li>Conserves credits by favoring keeping running clusters fully-loaded rather than starting additional clusters, which may result in queries being queued and taking longer to complete.</li>
+<li>Warehouse Shuts Down: After 5 to 6 consecutive successful checks performed at 1 min intervals</li>
+<li>Starts: Only if the system estimates there’s enough query load to keep the cluster busy for at least 6 minutes</li>
+</ul>
+</li>
+</ul>
+<p>Considerations</p>
+<ul>
+<li>Per second billing</li>
+<li>The minimum billing charge for provisioning compute resources is 1 minute (i.e. 60 seconds).</li>
+<li>warehouse resizing is not intended for handling concurrency issues; instead, use additional warehouses to handle the workload or use a multi-cluster warehouse</li>
+</ul>
+<p>Query Acceleration Service
+The query acceleration service does this by offloading portions of the query processing work to shared compute resources that are provided by the service.</p>
+<ul>
+<li>Ad hoc analytics.</li>
+<li>Workloads with unpredictable data volume per query.</li>
+<li>Queries with large scans and selective filters.</li>
+<li>Analyze
+<ul>
+<li>SYSTEM$ESTIMATE_QUERY_ACCELERATION view: function can help determine if a previously executed query might benefit from the query acceleration service. </li>
+<li> QUERY_ACCELERATION_ELIGIBLE view: identify the queries and warehouses that might benefit the most from the query acceleration service.</li>
+</ul>
+</li>
+<li>ENABLE_QUERY_ACCELERATION = TRUE when creating a warehouse</li>
+<li>QUERY_ACCELERATION_MAX_SCALE_FACTOR property with default set as 8</li>
+<li>Query History view
+<ul>
+<li>QUERY_ACCELERATION_BYTES_SCANNED</li>
+<li>QUERY_ACCELERATION_PARTITIONS_SCANNED</li>
+<li>QUERY_ACCELERATION_UPPER_LIMIT_SCALE_FACTOR</li>
+<li></li>
+</ul>
+</li>
+</ul>
+<p>Ineligible Queries</p>
+<ul>
+<li>There are no filters or aggregation (i.e. GROUP BY). The query acceleration service is currently unable to accelerate such queries.</li>
+<li>The filters are not selective enough. Alternatively, the GROUP BY expression has a high cardinality.</li>
+<li>There are not enough partitions. The benefit of query acceleration would be offset by the latency in acquiring additional servers for the service if there are not enough partitions to scan.</li>
+<li>The query includes a LIMIT clause. However, a LIMIT clause with an ORDER BY clause is supported.</li>
+</ul>
+<h3>Monitoring Load</h3>
+<p>Load Monitoring Chart</p>
+<ul>
+<li>Peak Query Performance</li>
+<li>Slow Query Performance</li>
+<li>Excessive Credit Usage</li>
+</ul>
+<h3>QUERY_HISTORY View</h3>
+<p>Excessive Credit Usage
+If the chart shows recurring time periods when the warehouse was running and consuming credits, but the total query load was less than 1 for substantial periods of time,
+Warehouse Performance
+throughput and latency</p>
+<p>Snowpark-optimized Warehouses</p>
+<ul>
+<li>provide 16x memory per node compared to a standard Snowflake virtual warehouse</li>
+<li>ML Training and UDF</li>
+<li>WAREHOUSE_TYPE = ‘SNOWPARK-OPTIMIZED’;</li>
+</ul>
+<p>Databases, Tables and Views</p>
+<p>Table Structure</p>
+<p>Micro Partition</p>
+<ul>
+<li>Each micro-partition contains between 50 MB and 500 MB of uncompressed data </li>
+<li>Micro-partitioning is automatically performed on all Snowflake tables. Tables are transparently partitioned using the ordering of the data as it is inserted/loaded.</li>
+<li>Columns are stored and compressed independently within micro-partition</li>
+<li>Delete all is only a meta-data operation</li>
+<li>DML (Update, Delete, Merge) leverages Micro partitions for efficiency</li>
+<li>Pruning: Do not scan partitions which do not where the data cannot have matching values</li>
+<li>Snowflake does not prune micro-partitions based on a predicate with a subquery, even if the subquery results in a constant
+Data Clustering</li>
+<li>Clustering Depth
+<ul>
+<li>A table with no micro-partitions (i.e. an unpopulated/empty table) has a clustering depth of 0</li>
+<li></li>
+</ul>
+</li>
+</ul>
+<p>Clustering Keys &amp; Clustered Tables
+A clustering key is a subset of columns in a table (or expressions on a table) that are explicitly designated to co-locate the data in the table in the same micro-partitions. </p>
+<ul>
+<li>When is it needed:
+<ul>
+<li>You require the fastest possible response times, regardless of cost.</li>
+<li>Your improved query performance offsets the credits required to cluster and maintain the table.</li>
+</ul>
+</li>
+<li>Benefits of Defining Clustering Keys
+<ul>
+<li>Improved scan efficiency in queries by skipping data that does not match filtering predicates.</li>
+<li>Better column compression than in tables with no clustering. This is especially true when other columns are strongly correlated with the columns that comprise the clustering key.</li>
+<li>After a key has been defined on a table, no additional administration is required, unless you chose to drop or modify the key. All future maintenance on the rows in the table (to ensure optimal clustering) is performed automatically by Snowflake.</li>
+</ul>
+</li>
+<li>Considerations
+<ul>
+<li>The table contains a large number of micro-partitions. Typically, this means that the table contains multiple terabytes (TB) of data.</li>
+<li>The queries can take advantage of clustering. Typically, this means that one or both of the following are true:
+<ul>
+<li>The queries are selective. In other words, the queries need to read only a small percentage of rows (and thus usually a small percentage of micro-partitions) in the table.</li>
+<li>The queries sort the data. (For example, the query contains an ORDER BY clause on the table.)</li>
+</ul>
+</li>
+<li>A high percentage of the queries can benefit from the same clustering key(s). In other words, many/most queries select on, or sort on, the same few column(s).</li>
+</ul>
+</li>
+<li>Re-clustering
+<ul>
+<li>Automatic
+Automatic Clustering</li>
+</ul>
+</li>
+<li>Full Control: ALTER TABLE … SUSPEND / RESUME RECLUSTER</li>
+<li>Non-blocking DML</li>
+</ul>
+<p>Temporary and Transient Tables
+Temporary Tables</p>
+<ul>
+<li>Temporary tables only exist within the session in which they were created and persist only for the remainder of the session</li>
+<li>Can name with the same name within the schema and it will take precedence</li>
+<li>We can have time-travel on a temporary table of 1 day</li>
+<li>No fail safe
+Transient Tables</li>
+<li>Transient tables are similar to permanent tables with the key difference that they do not have a Fail-safe period (which is 7 days for Permanent tables).</li>
+<li>Transient and temporary tables can have a Time Travel retention period of either 0 or 1 day.</li>
+<li></li>
+</ul>
+<p>External Tables</p>
+<ul>
+<li>query data stored in an external stage as if the data were inside a table in Snowflake</li>
+<li>The external stage is not part of Snowflake, so Snowflake does not store or manage the stage.</li>
+<li>Recommend in Parquet for parallel reads</li>
+</ul>
+<p>Views</p>
+<ul>
+<li>definition for a view cannot be updated</li>
+<li>Changes to a table are not automatically propagated to views created on that table</li>
+<li>Views are read-only 
+Non-materialized View</li>
+</ul>
+<ul>
+<li>Regular views do not cache data, and therefore cannot improve performance by caching
+Materialized View</li>
+<li>When to use
+<ul>
+<li>Query results contain a small number of rows and/or columns relative to the base table</li>
+<li>Query results contain results that require significant processing (Semi-Structured Data, Calculation of Aggregates)</li>
+<li>The query is on an external table</li>
+<li>The view’s base table does not change frequently</li>
+<li>Supports clustering
+Secure Views</li>
+</ul>
+</li>
+<li>For a non-secure view, the view definition is visible to other users. The definition of a secure view is only exposed to authorized users</li>
+<li>For a non-secure view, internal optimizations can indirectly expose data.</li>
+<li>Secure views should not be used for views that are defined solely for query convenience, such as views created to simplify queries for which users do not need to understand the underlying data representation.</li>
+<li>Secure views can execute more slowly than non-secure views.</li>
+<li> trade-off between data privacy/security and query performance.</li>
+<li>IS_SECURE column in the Information Schema and Account Usage views identifies whether a view is secure.</li>
+<li>The internals of a secure view are not exposed in Query Profile (in the web interface). </li>
+<li>secure views, Snowflake does not expose the amount of data scanned</li>
+</ul>
+<p>Views
+Advantages of views</p>
+<ul>
+<li>More modular code</li>
+<li>Allows access to a subset of a table</li>
+<li>Materialized views can improve performance
+Limitations:</li>
+<li>Views cannot be altered</li>
+<li>read-only</li>
+<li>Changes to the table are not propogated to the view.</li>
+</ul>
+<ul>
+<li>Non-materialized views (usually simply referred to as “views”)</li>
+<li>Materialized Views
+<ul>
+<li>When to use [Obvious]
+<ul>
+<li>When external tables are used and to avoid repeating going to an external table</li>
+<li>Very small subset of the entire table is needed</li>
+<li>Query has results which require significant processing</li>
+</ul>
+</li>
+<li>When not to use [Obvious]</li>
+<li>A background service updates the materialized view after changes are made to the base table. Data is always current.</li>
+<li>Limitations
+<ul>
+<li>Cannot include another view or a user-defined function or window functions</li>
+<li>Can query only a single table</li>
+<li>Functions used in a materialized view must be deterministic. For example, using CURRENT_TIME or CURRENT_TIMESTAMP is not permitted.</li>
+</ul>
+</li>
+<li>Cost: Storage plus compute for maintenance</li>
+<li>We can use clustering in materialized views</li>
+</ul>
+</li>
+<li>Secure Views
+<ul>
+<li>Not to be used just for convenience as they are slower than normal views</li>
+<li>When to use
+<ul>
+<li>Hide the table definitions</li>
+<li>Indirect access to data can be avoided</li>
+</ul>
+</li>
+<li>is_secure in select of information_schema or account_usage can be used to identify if secure</li>
+</ul>
+</li>
+</ul>
+<p>Table Design Consideration</p>
+<ul>
+<li>Referential integrity constraints in Snowflake are informational and, with the exception of NOT NULL, not enforced. However they provide valuable documentation</li>
+<li>Do not use character for time dates</li>
+<li>Though column size does not impact the performance, it allows to detect issues</li>
+<li>Use Variant for semi-structured data</li>
+</ul>
+<p>Consideration</p>
+<p>Table Design</p>
+<ul>
+<li>Snowflake recommends choosing a date or timestamp data type rather than a character data type. </li>
+<li>Referential integrity constraints in Snowflake are informational and, with the exception of NOT NULL, not enforced. </li>
+<li>However it helps for documentation and during BI tool integration.</li>
+<li>Clustering Key
+<ul>
+<li>Specifying a clustering key is not necessary for most tables.</li>
+<li>Consider specifying when
+<ul>
+<li>Query Profiler indicated too much time is spent no scanning</li>
+<li>Order of Data loaded does not match the dimension it is queried the most.</li>
+</ul>
+</li>
+</ul>
+</li>
+<li>Snowflake compresses column data effectively; therefore, creating columns larger than necessary has minimal impact on the size of data tables.</li>
+<li>If you are not sure yet what types of operations you want perform on your semi-structured data, Snowflake recommends storing the data in a VARIANT column for now.</li>
+<li>FLATTEN: For better pruning and less storage consumption, Snowflake recommends flattening your object and key data into separate relational columns if your semi-structured data includes:</li>
+<li>FLATTEN: Non-native values such as dates and timestamps are stored as strings when loaded into a VARIANT column, so operations on these values could be slower and also consume more space than when stored in a relational column with the corresponding data type.</li>
+<li>Currently, it is not possible to change a permanent table to a transient table using the ALTER TABLE command. The TRANSIENT property is set at table creation and cannot be modified and VICE-VERSA
+<ul>
+<li>Create a new table, copy grants</li>
+</ul>
+</li>
+</ul>
+<p>Cloning</p>
+<ul>
+<li>Individual external named stages can be cloned. </li>
+<li>Internal (i.e. Snowflake) named stages cannot be cloned.</li>
+<li>Data Sequence: If the table is cloned, cloned table refers the source sequence. If the database or</li>
+<li></li>
+</ul>
+<p>Data Storage</p>
+<p>Data Types</p>
+<p>Data Loading</p>
+<ul>
+<li>Snowflake refers to the location of data files in cloud storage as a stage.</li>
+<li>External Stage: Managed externally: Create Stage</li>
+<li>Internal Stage
+<ul>
+<li>User Stage: staged and managed by a single user. Cannot be dropped or altered
+<ul>
+<li>User stages are referenced using @~; e.g. use LIST @~ to list the files in a user stage.</li>
+<li>LIST @~;</li>
+<li>Unlike named stages, user stages cannot be altered or dropped.</li>
+<li>User stages do not support setting file format options. Instead, you must specify file format and copy options as part of the COPY INTO <table> command.</li>
+</ul>
+</li>
+<li>Table Stage: staged and managed by one or more users but only loaded into a single table.
+<ul>
+<li>Convenient way multiple users to have access to the files</li>
+<li>Table stages have the same name as the table; e.g. a table named mytable has a stage referenced as @%mytable.</li>
+<li>LIST @%mytable;</li>
+<li>Unlike named stages, table stages cannot be altered or dropped.</li>
+<li>Table stages do not support transforming data while loading it (i.e. using a query as the source for the COPY command).</li>
+<li>It is in implicit object tied to the table</li>
+</ul>
+</li>
+<li>Named Stage: A named internal stage is a database object created in a schema.
+<ul>
+<li>LIST @my_stage;</li>
+<li>greatest degree of flexibility for data loading</li>
+<li>Users with the appropriate privileges on the stage can load data into any table.</li>
+<li>Security functionality available on internal stage</li>
+</ul>
+</li>
+</ul>
+</li>
+<li>Copy Command
+<ul>
+<li>Bulk and Continuous (Snowpipe)</li>
+<li>Simple Transformations
+Considerations</li>
+<li>The number of load operations that run in parallel cannot exceed the number of data files to be loaded. To optimize the number of parallel operations for a load, we recommend aiming to produce data files roughly 100-250 MB (or larger) in size compressed.</li>
+<li>Loading very large files (e.g. 100 GB or larger) is not recommended.</li>
+<li>Aggregate smaller files to minimize the processing overhead for each file.</li>
+<li>Continuous Load will happen every minute so accordingly breakup data if it is too large (100 - 250 MB) or create smaller files when the data is sparse.</li>
+<li>Loading large data sets can affect query performance. We recommend dedicating separate warehouses for loading and querying operations to optimize performance for each.</li>
+<li>Organizing Data by Path
+Bulk Loading
+Execute PUT using the SnowSQL client or Drivers to upload (stage) local data files into an internal stage.
+Get and PUT do not support external stage. We need to use cloud client for them.
+PUT commas cannot be executed from the worksheet
+Validating Your Data</li>
+</ul>
+</li>
+<li>VALIDATION_MODE</li>
+<li>ON_ERROR
+Monitoring Files Staged Internally</li>
+<li>Metadata maintained
+<ul>
+<li>File name</li>
+<li>File size (compressed, if compression was specified during upload)</li>
+<li>LAST_MODIFIED date, i.e. the timestamp when the data file was initially staged or when it was last modified, whichever is later</li>
+</ul>
+</li>
+<li>Snowflake retains historical data for COPY INTO commands executed within the previous 14 days.</li>
+<li>Use the LIST command to view the status of data files that have been staged.</li>
+<li>Monitor the status of each COPY INTO <table> command on the History page of the Classic Console.</li>
+<li>Use the VALIDATE function to validate the data files you’ve loaded and retrieve any errors encountered during the load.</li>
+<li>Use the LOAD_HISTORY Information Schema view to retrieve the history of data loaded into tables using the COPY INTO command.
+Managing Data Files</li>
+<li>Staged files can be deleted from a Snowflake stage
+<ul>
+<li>PURGE copy option in the COPY INTO <table> command.</li>
+</ul>
+<ul>
+<li>After the load completes, use the REMOVE command to remove the files in the stage
+Snowpipe
+Snowpipe enables loading data from files as soon as they’re available in a stage. This means you can load data from files in micro-batches, making it available to users within minutes, rather than manually executing COPY statements on a schedule to load larger batches. The data is loaded according to the COPY statement defined in a referenced pipe.</li>
+</ul>
+</li>
+</ul>
+<ul>
+<li>Automating Snowpipe using cloud messaging</li>
+<li>Calling Snowpipe REST endpoints
+How Is Snowpipe Different from Bulk Data Loading?</li>
+</ul>
+<ul>
+<li>Authentication
+<ul>
+<li>Bulk data load: Relies on the security options supported by the client for authenticating and initiating a user session.</li>
+<li>Snowpipe: When calling the REST endpoints: Requires key pair authentication with JSON Web Token (JWT). JWTs are signed using a public/private key pair with RSA encryption.</li>
+</ul>
+</li>
+<li>Load History
+<ul>
+<li>Stored in the metadata of the target table for 64 days.</li>
+<li>Stored in the metadata of the pipe for 14 days. </li>
+</ul>
+</li>
+<li>Compute Resources
+<ul>
+<li>Bulk data load: Requires a user-specified warehouse to execute COPY statements.</li>
+<li>Snowpipe: Uses Snowflake-supplied compute resources.</li>
+</ul>
+</li>
+<li>Cost
+<ul>
+<li>Bulk data load: Billed for the amount of time each virtual warehouse is active.</li>
+<li>Snowpipe: Billed according to the compute resources used in the Snowpipe warehouse while loading the files.
+Recommended Load File Size</li>
+</ul>
+</li>
+<li>staging files once per minute.
+Auto Ingest: Leverages Cloud Messaging. (Notification of the filename)&gt;</li>
+</ul>
+<ul>
+<li>14 days. &gt; 14 days the pipe becomes stale</li>
+<li>More than 14 days is best effort.
+Rest End Point</li>
+<li>insertFiles</li>
+<li>insertReport:
+<ul>
+<li>last 10mins with 10K max</li>
+</ul>
+</li>
+<li>loadHistoryScan:
+<ul>
+<li>2 points in time with 10K max</li>
+</ul>
+</li>
+<li>The notification is stored indefinitely and need to be purged manually.</li>
+</ul>
+<p>Error Notifications: Snowpipe can push error notifications to a cloud messaging service</p>
+<ul>
+<li>Snowpipe error notifications only work when the ON_ERROR copy option is set to SKIP_FILE (the default)</li>
+<li>NOTIFICATION_HISTORY table function</li>
+</ul>
+<p>Managing Snowpipe
+Pipe objects do not support the PURGE copy option. Snowpipe cannot delete staged files automatically when the data is successfully loaded into <a href="http://tables.To">tables.To</a> remove staged files that you no longer need, we recommend periodically executing the REMOVE command to delete the files. Or configure lifecycle management.</p>
+<p>Snowpipe Streaming
+The API is intended to complement Snowpipe, not replace it. Use the Snowpipe Streaming API in streaming scenarios where data is streamed via rows (for example, Apache Kafka topics) instead of written to files. The API fits into an ingest workflow that includes an existing custom Java application that produces or receives records. The API removes the need to create files to load data into Snowflake tables and enables the automatic, continuous loading of data streams into Snowflake as the data becomes available.</p>
+<p>Continuous Data Pipelines</p>
+<ul>
+<li>Data Loading
+<ul>
+<li>Snowpipe</li>
+<li>Snowpipe Streaming</li>
+<li>Snowflake Connector Kafka</li>
+</ul>
+</li>
+<li>Continuous Transformation: Dynamic Tables</li>
+<li>Change Data Tracking: Streams</li>
+<li>Recurring Tasks</li>
+</ul>
+<p>Queries</p>
+<p>Joins</p>
+<ul>
+<li>Outer Join - all plus matches from the outer</li>
+<li>Inner Join - only matches</li>
+<li>Cross Join - cartesian product (all possible combination</li>
+<li>Natural Join - named match of a column
+Subqueries
+– Uncorrelated subquery: An uncorrelated subquery has no such external column references
+SELECT c1, c2 FROM table1 WHERE c1 = (SELECT MAX(x) FROM table2);</li>
+</ul>
+<p>– Correlated subquery: A correlated subquery can be thought of as a filter on the table that it refers to.
+SELECT c1, c2 FROM table1 WHERE c1 = (SELECT x FROM table2 WHERE y = table1.c2);</p>
+<p> Query hierarchical data - Pending</p>
+<ul>
+<li>Recursive CTEs (common table expressions): more flexible and allow a table to be joined to one or more other tables.</li>
+<li>CONNECT BY clauses : allows only self-joins</li>
+</ul>
+<p>Data Sharing &amp; Collaboration</p>
+<p>Alerts and Notifications - Done</p>
+<p>Snowflake Alerts</p>
+<ul>
+<li> EXECUTE ALERT privilege: only be granted by a user with the ACCOUNTADMIN role.</li>
+<li>SCHEDULED_TIME</li>
+<li>LAST_SUCCESSFUL_SCHEDULED_TIME</li>
+<li>ALTER ALERT myalert SUSPEND</li>
+<li>ALTER ALERT myalert RESUME;</li>
+</ul>
+<p>Email Notifications</p>
+<ul>
+<li>SYSTEM$SEND_EMAIL() stored procedure</li>
+</ul>
+<p>Security
+ORGADMIN —&gt;</p>
+<ul>
+<li>Creates Accounts
+ACCOUNTADMIN —&gt;</li>
+<li>SYSADMIN + SECURITYADMIN
+SECURITYADMIN —&gt;</li>
+<li>CREATE AND MODIFY USERS globally
+USERADMIN —&gt;</li>
+<li>Is granted the CREATE USER and CREATE ROLE security privileges.</li>
+<li>Can create users and roles in the account.</li>
+<li>Has OWNERSHIP privileges on the Object (Users).
+<ul>
+<li>Only the role with the OWNERSHIP privilege on an object (i.e. user or role), or a higher role, can modify the object properties.
+SYSADMIN</li>
+</ul>
+</li>
+<li>Creates warehouses, databases, and all database objects (schemas, tables, etc.).</li>
+</ul>
+<p>The only option is to drop and recreate the share. Ownership of a share cannot be granted to another role</p>
+<p>Organization
+An organization is a first-class Snowflake object that links the accounts owned by your business entity. View, create, and manage all of your accounts across different regions and cloud platforms
+ORGADMIN Role</p>
+<p>Data Governance
+Data Sensitivity &amp; Access Visibility:Object Tagging</p>
+<ul>
+<li>A single table or view object: 50 unique tags.</li>
+<li>All columns combined in a single table or view: 50 unique tags.</li>
+<li>A tag is inherited based on the Snowflake securable object hierarchy.</li>
+<li>Snowflake replicates tags and their assignments within the primary database to the secondary database.</li>
+<li>Sensitive Data Tracking and Resource Usage</li>
+<li>SELECT * FROM SNOWFLAKE.ACCOUNT_USAGE.TAG ORDER BY TAG_NAME;</li>
+<li>TAG_REFERENCES_WITH_LINEAGE to determine all of the objects that have a given tag key and tag value that also includes the tag lineage</li>
+</ul>
+<h1>Data Classification</h1>
+<ul>
+<li>Analyze: EXTRACT_SEMANTIC_CATEGORIES</li>
+<li>Review:</li>
+<li>Apply: ASSOCIATE_SEMANTIC_CATEGORY_TAGS</li>
+<li>System tags and categories
+<ul>
+<li>SNOWFLAKE.CORE.SEMANTIC_CATEGORY
+*</li>
+<li>SNOWFLAKE.CORE.PRIVACY_CATEGORY
+<ul>
+<li>Identifier</li>
+<li>Quasi-identifier
+<ul>
+<li>Sensitive
+Data Access Policies
+Masking Policies
+Column Level Security</li>
+</ul>
+</li>
+<li>Dynamic Data Masking: selectively mask plain-text data in table and view columns at query time.</li>
+<li>External Tokenization: tokenize data before loading it into Snowflake and detokenize the data at query runtime.</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+<p>Access History
+source columns
+projected columns
+Columns to determine result (where)</p>
+<h1>Column lineage </h1>
+<h1>Business Continuity &amp; Data Recovery</h1>
+<h1>Replication and Failover</h1>
+<ul>
+<li>Replication group as read-only</li>
+<li>Failover is a replication group that can also act as a failover and become read-write</li>
+<li>Failover Group, Data protected with Tri-Secret Secure, Account object (other than database and share) replication only available for Business Critical and VPS (virtual private snowflake) editions. They are available in Standard and enterprise</li>
+</ul>
+<h1>Data Recovery</h1>
+<h2>Time Travel</h2>
+<ul>
+<li>Snowflake Standard: Default for 1 and can be set to 0</li>
+<li>Snowflake Enterprise: Transient Table: Default 1 and can be set to 0, Permanent can be set from 0 to 90</li>
+<li>When retention period ends, it goes into fail-safe
+<ul>
+<li>Historical data no longer available for querying</li>
+<li>Past objects can no longer be cloned</li>
+<li>Past object which were dropped can no longer be restored.</li>
+</ul>
+</li>
+<li>DATA_RETENTION_TIME_IN_DAYS </li>
+<li>MIN_DATA_RETENTION_TIME_IN_DAYS  at the ACCOUNTADMIN</li>
+<li>Can be used with SELECT, CLONE using AT|BEFORE</li>
+<li>Once dropped objects are moved to Fail-safe, you cannot restore them.</li>
+</ul>
+<h2>Fail-Safe</h2>
+<ul>
+<li>Fail-safe is a data recovery service that is provided on a best effort basis and is intended only for use when all other recovery options have been attempted.</li>
+<li>Fail-safe provides a (non-configurable) 7-day period during which historical data may be recoverable by Snowflake. This period starts immediately after the Time Travel retention period ends. </li>
+<li>It is for use only by Snowflake to recover data that may have been lost or damaged due to extreme operational failures.</li>
+<li>No User operations allowed</li>
+<li>Transient - 0 days and permanent 7 days.</li>
+</ul>
+<h2>Performance Optimization</h2>
+<p>The Account Usage schema contains views related to the execution times of queries and tasks.</p>
+<ul>
+<li>QUERY_HISTORY</li>
+<li>WAREHOUSE_LOAD_HISTORY</li>
+<li>TASK_HISTORY</li>
+</ul>
+<h1>Optimizing Warehouses for Performance</h1>
+<h1>Cost Management</h1>
+<p>There resources contribute to cost</p>
+<ol>
+<li>Compute Resources
+<ol>
+<li>Virtual Warehouse Compute:
+<ul>
+<li>Virtual warehouses are user-managed compute resources that consume credits when loading data, executing queries, and performing other DML operations.</li>
+<li>Snowflake utilizes per-second billing (with a 60-second minimum each time the warehouse starts)</li>
+<li>How long they are used * what size * number</li>
+<li>Warehouses are only billed for credit usage while running. When a warehouse is suspended, it does not use any credits.</li>
+<li>Suspending and then resuming a warehouse within the first minute results in multiple charges because the 1-minute minimum starts over each time a warehouse is resumed.</li>
+<li>Resizing a warehouse from 5X-Large or 6X-Large to 4X-Large (or smaller) results in a brief period during which the warehouse is billed for both the new compute resources and the old resources while the old resources are quiesced.</li>
+</ul>
+</li>
+<li>Serverless Compute
+<ul>
+<li> Search Optimization, Snowpipe (&amp; Streaming), External Tables, Materialized Views, Query Acceleration, Tasks</li>
+<li>To keep cost low, automatically resized and scaled up or down by Snowflake as required for each workload.</li>
+<li>Compute hours rounded to the nearest second</li>
+</ul>
+</li>
+<li>Cloud Services Compute
+<ul>
+<li>behind-the-scenes tasks such as authentication, metadata management, access control, query caching, optimizer</li>
+<li>charged only if the daily consumption of cloud services resources exceeds 10% of the daily warehouse usage [daily]</li>
+</ul>
+</li>
+</ol>
+</li>
+<li>Storage Resources
+<ul>
+<li> flat rate per terabyte (TB).</li>
+</ul>
+<ol>
+<li>Staged File Costs</li>
+<li>Database Costs
+<ul>
+<li>Include historical data maintained for Time Travel.</li>
+<li>Snowflake automatically compresses all data stored in tables and uses the compressed file size to calculate the total storage used for an account.</li>
+</ul>
+</li>
+<li>Time Travel and Fail-safe Costs
+<ul>
+<li>24 Hr</li>
+<li>Snowflake minimizes the amount of storage required for historical data by maintaining only the information required to restore the individual table rows that were updated or deleted.</li>
+<li>Storage usage is calculated as a percentage of the table that changed.</li>
+<li>Full copies of tables are only maintained when tables are dropped or truncated.</li>
+</ul>
+</li>
+<li>Temporary and Transient Tables Costs
+<ul>
+<li>Transient and temporary tables can, at most, incur a one day’s worth of storage cost. [They do not have fail safe]</li>
+<li>Using Temporary and Transient Tables to Manage Storage Costs
+<ul>
+<li>Temporary tables are dropped when the session in which they were created ends. Data stored in temporary tables is not recoverable after the table is dropped.</li>
+<li>Historical data in transient tables cannot be recovered by Snowflake after the Time Travel retention period ends. Use transient tables only for data you can replicate or reproduce independently from Snowflake.</li>
+<li>Long-lived tables, such as fact tables, should always be defined as permanent to ensure they are fully protected by Fail-safe.</li>
+<li>Short-lived tables (i.e. &lt;1 day), such as ETL work tables, can be defined as transient to eliminate Fail-safe costs.</li>
+<li>If downtime and the time required to reload lost data are factors, permanent tables, even with their added Fail-safe costs, may offer a better overall solution than transient tables.</li>
+</ul>
+</li>
+</ul>
+</li>
+<li>Cloning Tables, Schemas, and Databases Costs
+<ul>
+<li>Snowflake’s zero-copy cloning is extremely useful for creating instant backups that do not incur any additional costs (until changes are made to the cloned object).</li>
+<li>CDP?</li>
+</ul>
+</li>
+</ol>
+</li>
+<li>Data Transfer Cost
+<ul>
+<li>Data transfers within the same region are free.</li>
+<li>Snowflake charges a per-byte fee for data egress when users transfer data
+<ul>
+<li>from a Snowflake account into a different region on the same cloud platform</li>
+<li>into a completely different cloud platform</li>
+</ul>
+</li>
+</ul>
+</li>
+</ol>
+<p>Explore historical cost using Snowsight, the Snowflake web interface, or by writing queries against views in the ACCOUNT_USAGE and ORGANIZATION_USAGE schemas.</p>
+<ul>
+<li>USAGE_VIEWER — Provides access to a single account in Snowsight and to related views in the ACCOUNT_USAGE schema.</li>
+<li>ORGANIZATION_USAGE_VIEWER — Assuming the current account is the ORGADMIN account, provides access to all accounts in Snowsight and to views in the ORGANIZATION_USAGE schema that are related to cost and usage, but not billing.</li>
+<li> USAGE_IN_CURRENCY view in the ORGANIZATION_USAGe</li>
+</ul>
+<h3> Monitoring Cost</h3>
+<p>A resource monitor can be used to monitor credit usage by virtual warehouses and the cloud services needed to support those warehouses. 
+Credit quota specifies the number of Snowflake credits allocated to the monitor for the specified frequency interval</p>
+<ul>
+<li>Notify &amp; Suspend</li>
+<li>Notify &amp; Suspend Immediately</li>
+<li>Notify</li>
+</ul>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

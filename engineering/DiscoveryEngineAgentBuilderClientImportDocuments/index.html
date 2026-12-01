@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ConversationAI: Importing Documents — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" aria-current="page">Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/engineering/">Engineering</a></p>
+    <h1>ConversationAI: Importing Documents</h1>
+    <p class="article-meta">
+      
+      <span>Using Discovery Engine Agent Builder Client to Import Documents into a Vertex AI Agent Datastore from Cloud Storage via Cloud Function</span>
+      <time datetime="2024">August 17, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <img width="612" alt="image" src="https://github.com/user-attachments/assets/ee043f53-cf7c-4fcf-80fd-ccfb4529e2da">
+<p>Objectives</p>
+<ol>
+<li>Develop a Python code:  to use Discovery Engine Agent Builder Client Libraries to Import Documents into Agent Builder Data Stores from Cloud Storage</li>
+<li>Deploy the Python code in Cloud Functions</li>
+<li>Read Document from Cloud Storage into Vertex AI Agent Data Store</li>
+<li>Test the DialogFlow CX Conversation Chatbot to be able to respond with the new data.</li>
+</ol>
+<p>I am agoing to add data about enterprise arhictect. The DialogFlow CX is not able to provide a result since it does not have information from the data store on it.</p>
+<p><img src="https://github.com/user-attachments/assets/7438a251-7c2c-4365-ad67-0ff7e85a67c3" alt="image"></p>
+<p>We will use automation to import the data and will then try again.</p>
+<h1>1. Python Client</h1>
+<p>These are the main library. I did not find much help from the library, so I had to read the documentation to figure this out.</p>
+<pre><code class="language-python">from google.api_core.client_options import ClientOptions
+from google.cloud import discoveryengine_v1
+from google.cloud.discoveryengine_v1 import ImportDocumentsRequest, GcsSource
+</code></pre>
+<h2>Some setup which we can read via runtime</h2>
+<pre><code class="language-python"># If a parameter is not provided, use the default value.
+project_id = request.args.get('project_id', &quot;XXXX&quot;)
+location = request.args.get('location', &quot;us&quot;)
+data_store_id = request.args.get('data_store_id', &quot;all-githhub-as-text_XXXXX0&quot;)
+gcs_uri = request.args.get('gcs_uri', &quot;gs://XXXdatastore-dialogflowcx/enterprisearchitect.txt&quot;)
+</code></pre>
+<h2>API End Point</h2>
+<pre><code class="language-python"># Determine the API endpoint based on the location.
+    # If the location is not 'global', create a client_options object with the appropriate API endpoint.
+    client_options = (
+        ClientOptions(api_endpoint=f&quot;{location}-discoveryengine.googleapis.com&quot;)
+        if location != &quot;global&quot;
+        else None
+    )
+ # Create a Discovery Engine Document Service client using the client_options.
+    client = discoveryengine_v1.DocumentServiceClient(client_options=client_options)
+
+    # Construct the full path to the branch within the specified data store.
+    # This path is used as the 'parent' for the import request.
+    parent = f&quot;projects/{project_id}/locations/{location}/dataStores/{data_store_id}/branches/default_branch&quot;
+</code></pre>
+<h2>The ImportDocumentsRequest</h2>
+<pre><code class="language-python"> # Define the GCS source from which documents will be imported.
+    # 'input_uris' is a list of GCS URIs pointing to the files you want to import.
+    # 'data_schema' specifies the format of the documents, such as &quot;content&quot; or &quot;csv&quot;.
+    gcs_source = discoveryengine_v1.GcsSource(
+        input_uris=[gcs_uri],
+        data_schema=&quot;content&quot;,  # Replace with &quot;csv&quot; if the GCS file is in CSV format.
+    )
+
+    # Create an ImportDocumentsRequest object, specifying the parent path,
+    # the GCS source, and the reconciliation mode.
+    # The reconciliation mode &quot;INCREMENTAL&quot; means that only new or updated documents are imported.
+    import_request = ImportDocumentsRequest(
+        parent=parent,
+        gcs_source=gcs_source,
+        reconciliation_mode=&quot;INCREMENTAL&quot;
+    )
+
+</code></pre>
+<h2>Call the Discovery Engine API</h2>
+<pre><code class="language-python">  # Call the Discovery Engine API to import documents based on the provided request.
+  # 'operation.result()' waits for the import process to complete before proceeding.
+  operation = client.import_documents(request=import_request)
+  operation.result()  # Wait for the import to complete.
+</code></pre>
+<h1>2. Cloud Funciton</h1>
+<p>there is a lack of time so I did not add any triggers into the cloud function. I have other demo for that. I will trigger the Cloud Funciton via Curl</p>
+<p><img src="https://github.com/user-attachments/assets/ae91cfd2-7ab2-48ec-9f07-b3ccc8e01da1" alt="image"></p>
+<h1>3. Read Document from Cloud Storage</h1>
+<p><img src="https://github.com/user-attachments/assets/6e7abc9e-a69d-4640-9e42-149584b13a28" alt="image">’</p>
+<p>The text is from Wikipedia on enterprise architect</p>
+<p><img src="https://github.com/user-attachments/assets/9a2f36e9-aa5a-41bf-ba28-4c41d2e9f081" alt="image"></p>
+<h2>Running the Cloud Function</h2>
+<p><img src="https://github.com/user-attachments/assets/d2af86ec-db68-4697-8af3-4a22cf51ca84" alt="image"></p>
+<h2>Checking Data Store if the document was uploaded</h2>
+<p>Checking the activity tab
+<img src="https://github.com/user-attachments/assets/3c7792d9-7d2a-41b3-9ea9-bb3825a51d16" alt="image"></p>
+<p>checking the document</p>
+<p><img src="https://github.com/user-attachments/assets/08182acd-73d2-4bee-97f0-b3488b666696" alt="image"></p>
+<h1>4. Validating if the Dialog Flow has this updated and genterates a result.</h1>
+<p>now we have a answer</p>
+<img width="353" alt="image" src="https://github.com/user-attachments/assets/d18853d1-8602-4eb7-8a41-ee77227f3802">
+<p>I would like to compare the original just for kicks.</p>
+<p><img src="https://github.com/user-attachments/assets/99cf5861-0a73-4c05-bf7e-e50d57ee41df" alt="image"></p>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

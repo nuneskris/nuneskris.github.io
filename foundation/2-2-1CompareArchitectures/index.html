@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data: Warehouse, Lake and Lakehouse — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" aria-current="page">Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/foundation/">Foundation</a></p>
+    <h1>Data: Warehouse, Lake and Lakehouse</h1>
+    <p class="article-meta">
+      <span>Processing</span>
+      
+      
+    </p>
+    <p class="page-lead">Yesterday, Today and Tomorrow of Data Processing</p>
+  </header>
+  <div class="prose">
+    <p>I briefly referred to these three data architectures in the <a href="https://nuneskris.github.io/foundation/2-2-0DataAnalyticsArchitectures/">page</a> where discussed about the history of analytics data architectures.</p>
+<p>We will spend some more time to discuss the comparisons of these three data architectures as we use them in 2024.</p>
+<img src='/images/portfolio/DataArchitectures.png'>
+<h1>Data Warehouse</h1>
+<ul>
+<li>A data warehouse is a <em><strong>centralized repository</strong></em> designed to store structured data from various sources within the system and the data model is optimized for <em><strong>query performance</strong></em> via SQL.</li>
+<li>Since we have to load data into a model which is predefined (<em><strong>schema-on-write</strong></em>) data needs to transformed and cleaned before it is loaded (ETL - Extract, Transform, Load).</li>
+<li>The underlyting architecture is based on RDMS system which allows <em><strong>enforcing schema</strong></em> rules leading to consistency and integrity and there by enforces data consistency and integrity through <em><strong>ACID transactions</strong></em>.</li>
+<li>This means we can update existing data when there are chages to the data (CRUD) and expand the data we manage by expanding or <em><strong>evolve the schema</strong></em>.This allows strong data governance and quality.</li>
+<li>Business intelligence, reporting, and complex analytics are the main usecases of Data warehouses.</li>
+</ul>
+<p>We have been building systems based on this architecture for more than 3 decades now and we know enough about it build integrated technologies, talent and development processes which ensures success. Snowflake brought life back into this architecture when organizations were either moving towards datalakes.</p>
+<p>However they are very expensive to scale (Performance and data volume) and there was a high constraints on data neededing to be structured which required heavy ETL processes and development.</p>
+<h1>Data Lake</h1>
+<ul>
+<li>There is a complete paradigm shift with datalakes. A data lake typically uses distributed storage like HDFS or Cloud storages.</li>
+<li>They can store vast amount of raw data in its <em><strong>native and diverse formats</strong></em> (JSON, XML, CSV) including structured, semi-structured, and unstructured data.</li>
+<li>Rather than transform the raw data first and load data into a predefined schema, in data lakes we can ingest or laod data first in its raw form and then transform in a <em><strong>schema-on-read</strong></em>. We refer to this as ELT - Extract, Load, Transform).</li>
+<li>We are able to  develop cost-effective storage solutions as we can use multiple commodity infrastructure using <em><strong>open storage</strong></em> format for this and thus are highly scalable to accommodate large volumes of data.</li>
+<li>Another interesting aspect of the technolgies which support this architectue is we can also scale compute when we need process the large data loads. By this <em><strong>decoupling of storage and compute</strong></em> we are not locked into having compute tied to the storage of system like legacy data warehouses.</li>
+<li>Data lakes support very diverese usecases such as big data analytics, machine learning, data exploration, and data science.</li>
+<li>We used Hive which was an SQL implementation on top of the datalake data. This was what I have seen most used. However, it was not perfect. When we had to update data, it was a nightmare and updating schema we had to recreate the entire dataset.</li>
+</ul>
+<p>This freedom to dump data into the datalake led to oraganizations loosing control on what was loaded into the datalake with very limited management. This required robust data governance and metadata management which is often ignored.We term this situation as “data swamp”. Moreover the query performance is veruy slow compared to data warehouses.</p>
+<p>However the biggest draw backs was there was a lack of schema evolution, lack of support to data updates and most importantly talent to build and support these systems were very expensive.</p>
+<h1>Data Lakehouse</h1>
+<ul>
+<li>A data lakehouse is a modern data architecture that combines the best features of data lakes and data warehouses. It provides the data management capabilities and high performance of a data warehouse with the flexibility and scalability of a data lake.</li>
+<li>ACID Transactions are possible with modern table formats such as Iceberg, Hudi and Delta Lake. This ensures data consistency and reliability.</li>
+<li>The table formats allowed schema changes without significant disruption.</li>
+</ul>
+<h1>Summary of comparison</h1>
+<table>
+<thead>
+<tr>
+<th>Feature/Aspect</th>
+<th>Data Warehouse</th>
+<th>Data Lake</th>
+<th>Data Lake</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Data Types</td>
+<td>Structured</td>
+<td>Structured, Semi-structured, Unstructured</td>
+<td>All Types</td>
+</tr>
+<tr>
+<td>Schema</td>
+<td>Schema-on-write</td>
+<td>Schema-on-read</td>
+<td>Schema-on-read and write</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>Expensive, optimized for query speed</td>
+<td>Cost-effective, scalable</td>
+<td>Cost-effective, optimized</td>
+</tr>
+<tr>
+<td>Performance</td>
+<td>High</td>
+<td>Variable</td>
+<td>High</td>
+</tr>
+<tr>
+<td>Data Processing</td>
+<td>ETL (Extract, Transform, Load)</td>
+<td>ELT (Extract, Load, Transform</td>
+<td>ELT and ETL</td>
+</tr>
+<tr>
+<td>Use Cases</td>
+<td>BI, Reporting, Analytics</td>
+<td>Big Data Analytics, Data Science</td>
+<td>Unified Analytics, BI, Data Science</td>
+</tr>
+<tr>
+<td>Data Consistency</td>
+<td>Strong (ACID transactions)</td>
+<td>Variable</td>
+<td>Strong (ACID transactions)</td>
+</tr>
+<tr>
+<td>Flexibility</td>
+<td>Limited</td>
+<td>High</td>
+<td>High</td>
+</tr>
+<tr>
+<td>Governance</td>
+<td>Strong</td>
+<td>Requires additional tools</td>
+<td>Strong</td>
+</tr>
+</tbody>
+</table>
+<h1>Conclusion</h1>
+<ul>
+<li>Data Warehsourses are best for structured data and traditional business intelligence and reporting with high performance and strong data governance. Talent is available and outcomes are highly predictable.</li>
+<li>Data Lake are ideal for storing vast amounts of raw data in various formats, supporting big data analytics, data exploration, and machine learning. As long as we keep things simple, we can have successful outcomes.</li>
+<li>Data Lakehouse is very new and I will wait and see. But there is high excitement this architecture and I believe it is the architecture to consider now.</li>
+</ul>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

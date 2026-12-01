@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DataFlow: Source Storage, Transform and Sink Biquery — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" aria-current="page">Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/sandbox/">Sandbox</a></p>
+    <h1>DataFlow: Source Storage, Transform and Sink Biquery</h1>
+    <p class="article-meta">
+      <span>GCP</span>
+      <span>Data Processing</span>
+      <time datetime="2024">June 1, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <img width="454" alt="image" src="https://github.com/user-attachments/assets/62ac6a51-22c6-4e19-aa41-ae94783b1ad2">
+<p>We will use a very simple but higly used dataflow job type I have seen. Move data from Cloud Storage to Bigquery with a few Transform Steps.</p>
+<h1>1. Source: Cloud Storage</h1>
+<img width="454" alt="image" src="https://github.com/user-attachments/assets/60052dfa-06e0-4f15-85fd-d58653da3f08">
+<p>We can configure the Source Job as below.</p>
+<img width="454" alt="image" src="https://github.com/user-attachments/assets/054b4817-39e6-493e-b0c5-d93e6499609f">
+<h1>2. Target: Big Query</h1>
+<p>I created a schema and table in BigQuery.</p>
+<img width="454" alt="image" src="https://github.com/user-attachments/assets/d8639512-d62e-40a4-8c5d-f5103eab4ad3">
+<p>The Sink for the job is accordingly configured.</p>
+<h1>3. Transform</h1>
+<p>This is simple task for filtering rows.</p>
+<img width="454" alt="image" src="https://github.com/user-attachments/assets/504973a7-3ba5-4dd1-97fb-8cba5118d9c8">
+<p>This results in the below job configuration</p>
+<img width="454" alt="image" src="https://github.com/user-attachments/assets/968a85d1-29a1-4fb1-bce2-e6f5af8b1e37">
+<h1>The Run</h1>
+<img width="454" alt="image" src="https://github.com/user-attachments/assets/da77264a-a774-4e25-bf15-6346188ad052">
+<p>Validating the result</p>
+<img width="454" alt="image" src="https://github.com/user-attachments/assets/bee3caf5-b7bf-4b6a-a585-e5110384b403">
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

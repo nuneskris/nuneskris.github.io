@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Storage Architecture — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" aria-current="page">Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/foundation/">Foundation</a></p>
+    <h1>Storage Architecture</h1>
+    <p class="article-meta">
+      <span>Data Management</span>
+      
+      
+    </p>
+    <p class="page-lead">Storage for Data Analytics: Coming Soon</p>
+  </header>
+  <div class="prose">
+    <img width="920" alt="image" src="/images/portfolio/StoreArchitecture.png">
+<p>In a data architecture, different layers are used to organize and process data as it moves from its raw form to its final, consumable state. Each layer has a specific role in the data pipeline, facilitating the transformation, enrichment, and preparation of data for analysis and reporting.</p>
+<h2><a href="https://nuneskris.github.io/architecture/DataStore-RawLayer">Raw Layer</a></h2>
+<p>The raw layer is the initial landing zone or area where data is ingested directly from various source systems (e.g., databases, APIs, files, IoT devices). This layer holds the unprocessed, unfiltered data exactly as it was received from the source. We need to organize raw data so that it can be picked up for subsequent processing. We call the data in this stage as raw and the layer in the architecture as raw. We define policies around access, archival, compliance and metadata management in this layer.</p>
+<blockquote>
+<p>📝 Note: Essentially, Data is stored in its native format, without any transformations and it should be desifned to accomodate includes all multiple formats and type of data, often including redundant, irrelevant, or erroneous data. Data should be immutable since it is typically not altered or deleted once it is ingested, ensuring that the raw layer acts as a historical archive.</p>
+</blockquote>
+<p>I have written best practices to design the Raw Layer in this <a href="https://nuneskris.github.io/architecture/DataStore-RawLayer">page</a>.</p>
+<h3><a href="https://nuneskris.github.io/architecture/DataAnalytics-Storage-2024">Lakehouse Storage Layer</a></h3>
+<p>There has been interesting movement in modern storae layer to enable reality of a lakehouse. I have a simple explaintion of what I call <a href="https://nuneskris.github.io/architecture/DataAnalytics-Storage-2024">Lakehouse (Modern) Storage Layer</a>. There is basically three components of the storage layer in a data analytics architecture. Where are we going to store it? Cloud Storage; How is the data stored? FileFormat; How do we interact with the stored data? Table Format. It is very important to know your storage layer.</p>
+<h2>Curated Layer</h2>
+<p>The data in the raw layer is stored in a file and format chosen for ease of extraction and loading into the analytics platform. We have established that the raw layer should be read-only to prevent data corruption and ensure that the data can be reprocessed in case of failures. By its nature, raw data is often not immediately usable for analytics, with quality being a primary concern. Therefore, we require an isolated environment where raw data can be copied and <a href="#Curate">curated</a> to ensure it is trustworthy and ready for confident use by consumers.</p>
+<p>The curation layer within the data analytics platform is where data is cleaned, validated, and enriched. This layer is designed to prepare the raw data for further processing, making it more consistent and reliable.</p>
+<blockquote>
+<p>📝 Note: It’s important to note that the data in the curated layer remains isolated within the source data boundaries and is not yet integrated with data from other domains.</p>
+</blockquote>
+<p>Unlike the raw layer, data in the curated layer must be managed for quality. Multiple transformations are applied to clean the data, removing duplicates, errors, and inconsistencies. We also standardize data formats, units of measure, and naming conventions. Finally, this layer must support tools that can validate the quality of the data.</p>
+<h2>Integrated Layer</h2>
+<p>Once data is cleansed and validated in the curation layer, it needs to be integrated to fully realize its potential. The integration layer is where curated data from various sources is combined, aggregated, and transformed into a unified, coherent dataset. This layer supports complex data transformations and is crucial for creating integrated datasets that provide a comprehensive view of entities like customers, products, or transactions.</p>
+<p>The integration layer must support tools that can bring together data from multiple sources—whether logically or physically—and run complex data manipulation queries to merge and harmonize the data.</p>
+<blockquote>
+<p>📝 Note:  This is the layer where we would hold the single source of truth and the integrated data will have multiple consumers. This layer must be highly governed to ensure security, accessibility, and quality. However, typical consumers will extract the data as-is, without modifying it or running complex analytics queries, which are usually performed in the serving layer.</p>
+</blockquote>
+<h2>Serving Layer</h2>
+<p>The serving layer is the final layer where data is made available for consumption by end-users, applications, or analytics tools. This layer is optimized for fast, reliable access and is tailored to meet the specific needs of different users and use cases. This layer is usually modeled based on the performance guidelines of the query platform and data is often indexed, cached, or partitioned to ensure fast query performance. Data was presented in dimensional star schema when relational databases performed these queries, but mordern query processing systems like Snowflake and Bigquery have moved from star schema to a more flat tables.</p>
+<blockquote>
+<p>📝 Note:  This layer is for consumers are intended to be managed and governed by individual consumers who build data assets in this layer.</p>
+</blockquote>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Collect: Airbyte Extract And Load to both S3 and Snowflake — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" aria-current="page">Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/sandbox/">Sandbox</a></p>
+    <h1>Collect: Airbyte Extract And Load to both S3 and Snowflake</h1>
+    <p class="article-meta">
+      <span>Airflow</span>
+      <span>Lakehouse</span>
+      <time datetime="2024">June 1, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <img width="612" alt="image" src="https://github.com/user-attachments/assets/073f9c90-298d-4b64-819b-141eed984b6a">
+<h1>Set Up</h1>
+<h2>Install Postgres</h2>
+<ul>
+<li>For interst of time, I installed Postgress via an installer</li>
+</ul>
+<pre><code class="language-sql">CREATE TABLE sales_order (
+    SALESORDERID BIGINT PRIMARY KEY,
+    CREATEDBY BIGINT,
+    CREATEDAT TIMESTAMP,
+    CHANGEDBY BIGINT,
+    CHANGEDAT TIMESTAMP,
+    FISCVARIANT VARCHAR,
+    FISCALYEARPERIOD BIGINT,
+    NOTEID VARCHAR,
+    PARTNERID BIGINT,
+    SALESORG VARCHAR,
+    CURRENCY VARCHAR,
+    GROSSAMOUNT BIGINT,
+    NETAMOUNT DOUBLE PRECISION,
+    TAXAMOUNT DOUBLE PRECISION,
+    LIFECYCLESTATUS VARCHAR,
+    BILLINGSTATUS VARCHAR,
+    DELIVERYSTATUS VARCHAR
+);
+</code></pre>
+<p>Insert data from csv to postgress</p>
+<pre><code class="language-python">import pandas as pd
+import psycopg2
+
+# PostgreSQL credentials
+db_username = 'xxxxxx'
+db_password = ''
+db_host = 'localhost'
+db_port = '5432'
+db_name = 'xxxxxx'
+
+# CSV file path
+csv_file_path = '/XXXXXXXX/Study/python/DataEngineering/ETL/Collect/Ingest/Postgress/SalesOrdersTimeStamp.csv'
+
+# Read the CSV file into a DataFrame
+df = pd.read_csv(csv_file_path)
+
+# Create a connection to the PostgreSQL database
+try:
+    connection = psycopg2.connect(
+        user=db_username,
+        password=db_password,
+        host=db_host,
+        port=db_port,
+        database=db_name
+    )
+    cursor = connection.cursor()
+
+    # Insert data into the table
+    for index, row in df.iterrows():
+        cursor.execute(&quot;&quot;&quot;
+            INSERT INTO sales_order (
+                SALESORDERID, CREATEDBY, CREATEDAT, CHANGEDBY, CHANGEDAT, 
+                FISCVARIANT, FISCALYEARPERIOD, NOTEID, PARTNERID, SALESORG, 
+                CURRENCY, GROSSAMOUNT, NETAMOUNT, TAXAMOUNT, 
+                LIFECYCLESTATUS, BILLINGSTATUS, DELIVERYSTATUS
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        &quot;&quot;&quot;, (
+            row['SALESORDERID'], row['CREATEDBY'], row['CREATEDAT'], row['CHANGEDBY'], row['CHANGEDAT'], 
+            row['FISCVARIANT'], row['FISCALYEARPERIOD'], row['NOTEID'], row['PARTNERID'], row['SALESORG'], 
+            row['CURRENCY'], row['GROSSAMOUNT'], row['NETAMOUNT'], row['TAXAMOUNT'], 
+            row['LIFECYCLESTATUS'], row['BILLINGSTATUS'], row['DELIVERYSTATUS']
+        ))
+    connection.commit()
+
+except Exception as error:
+    print(f&quot;Error while connecting to PostgreSQL: {error}&quot;)
+
+finally:
+    if connection:
+        cursor.close()
+        connection.close()
+        print(&quot;PostgreSQL connection is closed&quot;)
+</code></pre>
+<h2>Install Airbyte</h2>
+<p><strong><strong>clone Airbyte from GitHub</strong></strong></p>
+<pre><code class="language-console">git clone --depth=1 https://github.com/airbytehq/airbyte.git
+</code></pre>
+<p><strong><strong>switch into Airbyte directory</strong></strong></p>
+<pre><code class="language-console">cd airbyte
+</code></pre>
+<p><strong><strong>start Airbyte</strong></strong></p>
+<pre><code class="language-console">./run-ab-platform.sh
+</code></pre>
+<p>Using the default config</p>
+<ul>
+<li>Host: <a href="http://localhost:8000/">http://localhost:8000/</a></li>
+<li>User: airbyte and password is password</li>
+</ul>
+<h2>S3</h2>
+<ul>
+<li>Create a user with access to the Bucket. Generate access key</li>
+<li>Create a folder.</li>
+</ul>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/0ca2cc32-1b45-4c0a-8ad3-cbeedef0ec12">
+<h1>Configure Airbyte</h1>
+<h2>Source: Postgress</h2>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/e534e0c4-4a22-4d73-b5c1-333ed60b6aed">
+<p>I am using the basic update.</p>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/75f7a4ca-2454-4959-874d-51f530e67923">
+<h2>Target: S3</h2>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/80d4ffd6-5507-4980-8b85-58ffe9a7897c">
+<h1>Running a sync</h1>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/7794fe7f-74a5-47b7-8ca6-16d88a10c9e8">
+<h2>Validating in S3</h2>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/296a9883-872b-4148-a5ba-cb7f32edcf63">
+<h1>Configuring Snowflake</h1>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/415b9943-c908-4d32-9775-9a308529d857">
+<p>Syncing into Snowflake</p>
+<p><img src="https://github.com/user-attachments/assets/54b44e1b-59a2-460f-934f-926a0fe0b0d6" alt="image"></p>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

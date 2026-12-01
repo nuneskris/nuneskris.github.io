@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Column Transformations for Staging — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" aria-current="page">Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/engineering/">Engineering</a></p>
+    <h1>Column Transformations for Staging</h1>
+    <p class="article-meta">
+      <span>DBT, Snowflake</span>
+      <span>Lakehouse</span>
+      <time datetime="2024">July 1, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <img width="300" alt="image" src="https://github.com/user-attachments/assets/062203d2-9899-4635-af22-51546adc694f">
+<h1>Objectives</h1>
+<h4>Column Level Transformations</h4>
+<ol>
+<li>Renaming Columns: Change column names for consistency or clarity.</li>
+</ol>
+<pre><code class="language-sql"> LOGINNAME as USERNAME
+</code></pre>
+<ol start="2">
+<li>Column Data Type Conversion: Changing data type</li>
+</ol>
+<pre><code class="language-sql"> as VALIDITY_STARTDATE
+</code></pre>
+<ol start="3">
+<li>Column Merging: Combine multiple columns into one.</li>
+</ol>
+<pre><code class="language-sql">CONCAT_WS(' ', NAME_FIRST, NAME_MIDDLE, NAME_LAST, NAME_INITIALS) as full_name
+</code></pre>
+<ol start="4">
+<li>Handling Missing Values: Fill, drop, or impute missing values</li>
+</ol>
+<pre><code class="language-sql">coalesce(NAME_FIRST, '') as NAME_FIRST
+</code></pre>
+<ol start="5">
+<li>Regular Expression Transformations: Use expressions on string values</li>
+</ol>
+<pre><code class="language-sql">REGEXP_SUBSTR(
+	REGEXP_REPLACE
+		(  WEBADDRESS, 'https?://|www\.|/$', ''), '^[^/]+') AS EXTRACTED_DOMAIN
+</code></pre>
+<ol start="6">
+<li>Conditional Transformations: Apply transformations based on conditions.</li>
+</ol>
+<pre><code class="language-sql">	CASE 
+	WHEN ADDRESSTYPE = 1 THEN 'BILL'
+        WHEN ADDRESSTYPE = 2 THEN 'SHIP'
+        ELSE CAST(ADDRESSTYPE AS STRING)
+	END AS ADDRESSTYPE_TRANSFORMED
+</code></pre>
+<ol start="7">
+<li>String Transformations: Perform operations like trimming, padding, and case conversion.</li>
+</ol>
+<pre><code class="language-sql">   UPPER(CITY) AS CITY
+</code></pre>
+<ol start="8">
+<li>Column Filtering: Remove unwanted columns from the dataset.</li>
+<li>Date and Time Transformations: Extract parts of dates, convert time zones, or format dates.</li>
+</ol>
+<pre><code class="language-sql">CAST(SUBSTRING(CAST(FISCALYEARPERIOD AS STRING), 1, 4) AS INTEGER) AS FISCALYEAR,
+CAST(SUBSTRING(CAST(FISCALYEARPERIOD AS STRING), 5, 3) AS INTEGER) AS FISCALMONTH,
+CASE
+    WHEN CAST(SUBSTRING(CAST(FISCALYEARPERIOD AS STRING), 5, 3) AS INTEGER) IN (1, 2, 3) THEN 1
+    WHEN CAST(SUBSTRING(CAST(FISCALYEARPERIOD AS STRING), 5, 3) AS INTEGER) IN (4, 5, 6) THEN 2
+    WHEN CAST(SUBSTRING(CAST(FISCALYEARPERIOD AS STRING), 5, 3) AS INTEGER) IN (7, 8, 9) THEN 3
+    ELSE 4
+END AS FISCALQUARTER
+</code></pre>
+<ol start="10">
+<li>Column Splitting: Split a column into multiple columns based on a delimiter.</li>
+</ol>
+<pre><code class="language-sql">SPLIT_PART(EMAILADDRESS, '@', 2) AS EMAILDOMAIN
+</code></pre>
+<ol start="11">
+<li>Column Value Imputation: Imputing a column value of Short Description from Medium Desc column only when the Medium Desc column is not null.</li>
+</ol>
+<pre><code class="language-sql">CASE
+	WHEN MEDIUM_DESCR IS NOT NULL THEN  
+	 ELSE  
+END AS DESCRIPTION
+</code></pre>
+<ol start="12">
+<li>Trimming Column Text: Medium Descito</li>
+</ol>
+<pre><code>TRIM()
+</code></pre>
+<pre><code class="language-sql">-- models/src/erp/addresses/prestage_addresses.sql
+-- Column Filtering: STREET BUILDING
+-- Column Splitting: ADDRESSTYPE
+-- String Transformations: CITY
+{{
+  config(
+    schema='erp_etl'
+  )
+}}
+WITH PRESTAGE_ADDRESSES AS ( SELECT
+    *,
+    CASE 
+        WHEN ADDRESSTYPE = 1 THEN 'BILL'
+        WHEN ADDRESSTYPE = 2 THEN 'SHIP'
+        ELSE CAST(ADDRESSTYPE AS STRING)
+    END AS ADDRESSTYPE_TRANSFORMED
+FROM
+DB_PRESTAGE.ERP.ADDRESSES
+)
+SELECT
+    ADDRESSID,
+	UPPER(CITY) AS CITY,
+	POSTALCODE,
+	STREET,
+	BUILDING,
+	COUNTRY,
+	REGION,
+	ADDRESSTYPE_TRANSFORMED as ADDRESSTYPE,
+	 as VALIDITY_STARTDATE,
+     as VALIDITY_ENDDATE,
+	LATITUDE FLOAT,
+	LONGITUDE FLOAT
+FROM
+PRESTAGE_ADDRESSES
+</code></pre>
+<p>I extracted a FISCALYEARPERIOD which was in the format YYYYMMM into YEAR, MONTH and QUATER</p>
+<pre><code class="language-sql">-- models/src/erp/salesorders/prestage_salesorders.sql
+-- Date and Time Transformations: FISCALYEARPERIOD as FISCALYEAR, FISCALMONTH, FISCALQUARTER
+{{
+  config(
+    schema='erp_etl'
+  )
+}}
+
+WITH PRESTAGE_SALES_ORDERS AS (
+    SELECT
+        *,
+        CAST(SUBSTRING(CAST(FISCALYEARPERIOD AS STRING), 1, 4) AS INTEGER) AS FISCALYEAR,
+        CAST(SUBSTRING(CAST(FISCALYEARPERIOD AS STRING), 5, 3) AS INTEGER) AS FISCALMONTH,
+        CASE
+            WHEN CAST(SUBSTRING(CAST(FISCALYEARPERIOD AS STRING), 5, 3) AS INTEGER) IN (1, 2, 3) THEN 1
+            WHEN CAST(SUBSTRING(CAST(FISCALYEARPERIOD AS STRING), 5, 3) AS INTEGER) IN (4, 5, 6) THEN 2
+            WHEN CAST(SUBSTRING(CAST(FISCALYEARPERIOD AS STRING), 5, 3) AS INTEGER) IN (7, 8, 9) THEN 3
+            ELSE 4
+        END AS FISCALQUARTER
+    FROM
+        DB_PRESTAGE.ERP.SALES_ORDERS
+)
+
+SELECT
+    SALESORDERID,
+    CREATEDBY,
+     AS CREATEDAT,
+    CHANGEDBY,
+     AS CHANGEDAT,
+    FISCALYEAR,
+    FISCALMONTH,
+    FISCALQUARTER,
+    PARTNERID,
+    SALESORG,
+    CURRENCY,
+    GROSSAMOUNT,
+    NETAMOUNT,
+    TAXAMOUNT,
+    LIFECYCLESTATUS,
+    BILLINGSTATUS,
+    DELIVERYSTATUS
+FROM
+    PRESTAGE_SALES_ORDERS
+
+</code></pre>
+<h4>Performed a Regular Expression Transformation to remove the domain form the</h4>
+<pre><code class="language-sql">-- models/src/erp/salesorderitems/prestage_businesspartners.sql
+-- Regular Expression Transformations
+{{
+  config(
+    schema='erp_etl'
+  )
+}}
+WITH PRESTAGE_BUSINESS_PARTNERS AS ( SELECT
+*,
+  REGEXP_SUBSTR(
+            REGEXP_REPLACE(WEBADDRESS, 'https?://|www\.|/$', ''),  -- Remove common URL parts
+            '^[^/]+'
+        ) AS EXTRACTED_DOMAIN
+FROM
+DB_PRESTAGE.ERP.BUSINESS_PARTNERS
+)
+SELECT
+    PARTNERID,
+	PARTNERROLE,
+	EMAILADDRESS,
+	PHONENUMBER,
+	EXTRACTED_DOMAIN AS WEBADDRESS,
+	ADDRESSID,
+	COMPANYNAME,
+	LEGALFORM,
+	CREATEDBY,
+	 as CREATEDAT,
+	CHANGEDBY,
+     as CHANGEDAT,
+	CURRENCY
+FROM
+PRESTAGE_BUSINESS_PARTNERS
+</code></pre>
+<h2>ProductText Table - Text Processing</h2>
+<ul>
+<li>Column Value Imputation: Imputing a column value of Short Description from Medium Desc column only when the Medium Desc column is not null.</li>
+<li>Trimming Column Text: Medium Description is trimmed for leadning.</li>
+</ul>
+<p><img src="https://github.com/user-attachments/assets/f9b65273-f549-44d5-a7c0-17fabbc4ddda" alt="image"></p>
+<p>Used a macro to handle trimming.</p>
+<pre><code> TRIM()
+</code></pre>
+<pre><code class="language-sql">-- models/src/erp/salesorderitems/prestage_businesspartners.sql
+-- Column Value Imputation: Imputing a column value of Short Description from Medium Desc column only when the Medium Desc column is not null.
+-- Trimming Column Text: Medium Descito
+{{
+  config(
+    schema='erp_etl'
+  )
+}}
+WITH PRESTAGE_PRODUCT_TEXTS AS ( SELECT
+    *,
+        CASE
+            WHEN MEDIUM_DESCR IS NOT NULL THEN  
+            ELSE  
+        END AS DESCRIPTION
+    ,
+FROM
+DB_PRESTAGE.ERP.PRODUCT_TEXTS
+)
+SELECT
+    PRODUCTID,
+	LANGUAGE,
+	DESCRIPTION
+FROM
+PRESTAGE_PRODUCT_TEXTS
+</code></pre>
+<h3>Output</h3>
+<p><img src="https://github.com/user-attachments/assets/07e68e5c-c139-4f21-92c2-d43d10bc12c7" alt="image"></p>
+<h1>Other Tables</h1>
+<h3>Products</h3>
+<pre><code class="language-sql">-- models/src/erp/products/prestage_products.sql
+{{
+  config(
+    schema='erp_etl'
+  )
+}}
+WITH PRESTAGE_PRODUCTS AS ( SELECT
+    *
+FROM
+DB_PRESTAGE.ERP.PRODUCTS
+)
+SELECT
+    PRODUCTID,
+	TYPECODE,
+	PRODCATEGORYID,
+	CREATEDBY,
+	 AS CREATEDAT,
+	CHANGEDBY,
+     AS CHANGEDAT,
+	SUPPLIER_PARTNERID,
+	TAXTARIFFCODE,
+	QUANTITYUNIT,
+	WEIGHTMEASURE,
+	WEIGHTUNIT,
+	CURRENCY,
+	PRICE,
+	WIDTH,
+	DEPTH,
+	HEIGHT,
+	DIMENSIONUNIT,
+	PRODUCTPICURL
+    
+FROM
+PRESTAGE_PRODUCTS
+</code></pre>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

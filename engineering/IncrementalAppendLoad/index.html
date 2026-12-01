@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Incremental Append Only Load with Airbyte Demo — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" aria-current="page">Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/engineering/">Engineering</a></p>
+    <h1>Incremental Append Only Load with Airbyte Demo</h1>
+    <p class="article-meta">
+      <span>Delta</span>
+      
+      <time datetime="2024">June 1, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <img width="612" alt="image" src="https://github.com/user-attachments/assets/3b691ec4-9060-4302-b42e-60ce548bf610">
+<p>An append-only incremental upload is a data loading pattern where new records are continually added (appended) to a dataset without modifying or deleting existing records. This approach is often used when historical data must be preserved for audit, analysis, or other purposes.</p>
+<p>Data is preserved and every new batch of data is added to the existing dataset without altering or removing past data. This is a simple method and is straightforward to implement since it avoids the complexity of handling updates and deletions. It is ideal for systems where data grows over time and past records need to be preserved. Very often we would need an audit trail for historical data analytics and this method maintains a complete history of all data, which is useful for auditing and tracking changes over time.
+Common Use Cases for Append-Only Incremental Upload</p>
+<h1>Set up.</h1>
+<p>Detailed <a href="https://nuneskris.github.io/sandbox/Postgres-Airbyte-S3">configuration and setup of Airbyte</a> and <a href="https://nuneskris.github.io/engineering/IncrementalLoadWithDemo">incremental apppend + duplicate</a> is already covered and I will be continuing from there.</p>
+<p>The most import configuraiton is we need to identify the cursor similar to incremental apppend + duplicate, and setting the increment as append only.</p>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/27c6bd56-51c4-4b7b-b761-465cce524e78">
+<h1>Data Setup</h1>
+<p>We will be using a more simplyfied dataset with only 10 rows on a fresh database both at the Postgress source ans Snowflake target.</p>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/2b253edd-bfd8-4102-b903-14a7bd41979f">
+<h1>1. Full Load</h1>
+<h2>Running the Airbyte Syc</h2>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/2a823214-dfb4-441a-9f1c-d5c1b0079c46">
+<h2>Validating snowflake</h2>
+<p>We can see that there are 10 rows of the inital load which has been upoloaded into Snowflake.</p>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/80e31dd6-a9c6-4198-ab59-169c3a84c0fd">
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/ca5adf20-f8e4-4c24-8d1e-c048ad1d9349">
+<h1>2. Inserted new rows.</h1>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/c4e284b5-bd61-4ba3-8149-fd6ea7ec641f">
+<h2>Running Sync for the new rows</h2>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/68f3d240-222a-4bdc-a7de-aa54654b889b">
+<h2>Validating the syc of the 2 new rows.</h2>
+<p>We can see a new syn job in Snowflake with job id 38.</p>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/f766f280-93ae-44a3-a0b3-3384c49fce49">
+<p>When we query for the row inserted with the job 38, we find the 2 rows which were loaded as expected.</p>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/1667938e-f448-439d-9857-7f9add4406e3">
+<p>We can also see there 10 original and 2 new rows, totalling 12 rows.</p>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/0b02d872-22e4-4dfa-a353-fe3b91a8e0b5">
+<h1>3. Update/Delete Rows</h1>
+<h2>Data setup for Update/delete</h2>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/c91feffc-f6f1-4e0a-9842-33e10abe7553">
+<h2>Updating Postgress Source</h2>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/561e478b-ace3-4b87-8141-d8db0b8d159b">
+<h2>Running the Sync job for the Update/delete rows</h2>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/97d8abf4-9766-45d4-bcaf-905e275ef2ed">
+<p>15 ## Validating the syc of the 2 new rows.
+We can see a new syn job in Snowflake with job id 39.</p>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/57cd3973-da42-472a-8104-7614f7668c6c">
+<p>We can see the 2 rows. One for the update and one with the delete.</p>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/ec6a5bcf-0b90-457b-892b-3e64660ed4b7">
+<p>When we look the at count of rows, updates create new rows unlike the append+deduplicate patter.</p>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/1fe8369d-c473-4056-b40c-f9d6afb2e775">
+<ul>
+<li>One row updating a anount values with ones</li>
+<li>One row to update the note as DELETE to indicate that the row is deleted.</li>
+</ul>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/ffda5ed8-74ce-46d1-b7bb-07e68021cb31">
+<p>Append-only incremental uploads are a simple and effective but this needs maintenance and validation regularly. By following best practices for efficient indexing, partitioning, data validation, backup and recovery, monitoring, and data retention we can run a stable extract and load.</p>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

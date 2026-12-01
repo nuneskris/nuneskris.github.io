@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>10 Terraform best practices - Simple enough and all projects need to include — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" aria-current="page">Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/engineering/">Engineering</a></p>
+    <h1>10 Terraform best practices - Simple enough and all projects need to include</h1>
+    <p class="article-meta">
+      <span>Teraform, Azure</span>
+      <span>Infrastructure as code</span>
+      <time datetime="2024">July 1, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <p><img src="https://github.com/user-attachments/assets/c9017e3a-a2b2-42b9-8770-1c0cb59e72d0" alt="image"></p>
+<p>Every project need to have its infrastrcuture as code. I understand many do not have the budget for a comprehensive DevOPS. But using the below simple best practices which are simple to implement and brings much needed discipline into infrastructure management.</p>
+<p>I will use Terraform on Azure. I hvae sandbox on using Terraform on Azure to build multiple components in this <a href="https://nuneskris.github.io/sandbox/InfrastructureasCodeTerraformAzure">page</a>.</p>
+<ol>
+<li>Display and Log Output Informaiton</li>
+<li>Use Variables</li>
+<li>Tags and Metadata</li>
+<li>Seperate terraform, variables and output files</li>
+<li>Modularity</li>
+<li>Use Terragrunt to Orchestrate</li>
+<li>Same Structure for all environments</li>
+<li>Use consistent naming using input variables and string interpolation</li>
+<li>Generate Backend and Provider Configuration</li>
+<li>Document Code</li>
+</ol>
+<h1>1. Output Information</h1>
+<p>Provide outputs for key resource attributes so that they can be easily referenced after deployment. This can achieved by adding outputs whenever majob actions like creates are performed.</p>
+<pre><code class="language-tf">// Example output (modules/resource_group/outputs.tf)
+output &quot;resource_group_id&quot; {
+  value = azurerm_resource_group.rg.id
+}
+output &quot;resource_group_name&quot; {
+  value = azurerm_resource_group.rg.name
+}
+</code></pre>
+<p><img src="https://github.com/user-attachments/assets/ee54b602-d45b-4f18-a343-c0ef84b5a022" alt="image"></p>
+<h1>2. Use Variable</h1>
+<pre><code class="language-tf">variable &quot;resource_group_name&quot; {
+  type        = string
+  description = &quot;The name of the resource group which will be provisioned for the data platform&quot;
+}
+
+variable &quot;location&quot; {
+  type        = string
+  description = &quot;The Azure location where the resource group should be created&quot;
+}
+</code></pre>
+<h1>3 Tags and Metadata</h1>
+<p>Tags and metadata should be consistently applied to all resources for easier management, billing, and compliance tracking.</p>
+<pre><code class="language-hcl">tags = {
+    environment = &quot;dev&quot;                        # Specifies the environment (e.g., dev, test, prod).
+    project     = &quot;kfn-study&quot;                  # Identifies the project or organization.
+    owner       = &quot;krisnunes&quot;                  # The owner or team responsible for the resource.
+  }
+</code></pre>
+<p><img src="https://github.com/user-attachments/assets/d954ae88-fc82-4d97-a085-1728d8b31825" alt="image"></p>
+<h1>4. Seperate terraform, variables and output files</h1>
+<p><img src="https://github.com/user-attachments/assets/9cec18ac-b5b1-4b8a-8579-eee0c1c42ee2" alt="image"></p>
+<h1>5. Modularity</h1>
+<p>Modularity in Terraform is a practice that involves organizing your infrastructure into smaller, reusable modules. This approach enhances maintainability, promotes reusability, and simplifies the management of large and complex infrastructure. Keep environment-specific configurations (like this terragrunt.hcl) separate from the core Terraform modules to enhance reusability and maintainability.</p>
+<p><img src="https://github.com/user-attachments/assets/ae030fd8-d379-48a5-bdcb-c42debb77a95" alt="image"></p>
+<h1>6. Use Terragrunt</h1>
+<p>Terragrunt is a tool that acts as a wrapper around Terraform, providing additional features to simplify the management of complex infrastructure setups, especially when dealing with multiple environments or shared configurations. Here’s how Terragrunt can enhance modularity and configuration management. lets organize how we can use Terragrunt. I will use an example and slowly build on top of it. We need to unify organization of Environment structure along with Functional Strucure. We will use Terragrunt to unify this and orchestrate multiple modular terraforms. Below shows how we can orchestrate a terraform file with selective values for variables based on the environment</p>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/64287fc0-9b24-4eef-a2a7-e21ee4f7481a">
+<p><em><strong>Parent Terragrunt</strong></em></p>
+<pre><code class="language-hcl"># best-practices/infrastructure/live/dev/terragrunt.hcl
+inputs = {
+  location            = &quot;westus2&quot;
+  tenant_id           = &quot;c459871e-5392-4422-8fa5-bc1834d14b9a&quot;
+  environment         = &quot;dev&quot;
+  prefix              = &quot;kfn-study&quot;
+}
+</code></pre>
+<p><em><strong>module Terragrunt</strong></em></p>
+<pre><code class="language-hcl"># best-practices/infrastructure/live/dev/resource_group/terragrunt.hcl
+include {
+  path = find_in_parent_folders()
+}
+terraform {
+  source = &quot;${get_terragrunt_dir()}/../../../../modules/resource_group&quot;
+}
+inputs = {
+  resource_type     = &quot;rg&quot;
+}
+</code></pre>
+<h1>7. Same Structure for all environments</h1>
+<p>Use a clean environment structure to seperate dev, prod etc.</p>
+<ul>
+<li>best-practices/infrastructure/live</li>
+<li>best-practices/infrastructure/live/dev/</li>
+<li>best-practices/infrastructure/live/prod/</li>
+</ul>
+<h3>Functional Structure</h3>
+<ul>
+<li>best-practices/infrastructure/modules</li>
+<li>best-practices/infrastructure/modules/resource-group</li>
+<li>best-practices/infrastructure/modules/secure</li>
+</ul>
+<pre><code class="language-tf"># best-practices/modules/resource_group/main.tf
+resource &quot;azurerm_resource_group&quot; &quot;rg&quot; {
+  name     = &quot;${var.prefix}-${var.resource_type}-${var.environment}&quot;
+  location = var.location
+  tags = {
+    environment = &quot;dev&quot;                        # Specifies the environment (e.g., dev, test, prod).
+    project     = &quot;kfn-study&quot;                  # Identifies the project or organization.
+    owner       = &quot;krisnunes&quot;                  # The owner or team responsible for the resource.
+  }
+}
+
+</code></pre>
+<pre><code class="language-tf">// Example output (modules/resource_group/outputs.tf)
+output &quot;resource_group_id&quot; {
+  value = azurerm_resource_group.rg.id
+}
+output &quot;resource_group_name&quot; {
+  value = azurerm_resource_group.rg.name
+}
+</code></pre>
+<pre><code class="language-tf">// Example for a resource group module (modules/resource_group/variables.tf)  
+variable &quot;prefix&quot; {
+  description = &quot;Prefix indicating the project or organization&quot;
+  type        = string
+  default     = &quot;kfn-study&quot;
+}
+
+variable &quot;resource_type&quot; {
+  description = &quot;Resource type abbreviation (e.g., rg for Resource Group)&quot;
+  type        = string
+  default     = &quot;rg&quot;
+}
+
+variable &quot;environment&quot; {
+  description = &quot;Specifies the environment (e.g., dev, test, prod)&quot;
+  type        = string
+}
+
+variable &quot;location&quot; {
+  description = &quot;Azure region where the resource group should be created&quot;
+  type        = string
+}
+
+variable &quot;resource_group_name&quot; {
+  description = &quot;Name of the resource group&quot;
+  type        = string
+  default     = &quot;&quot; # You can either keep this empty or remove it if not required anymore
+}
+
+</code></pre>
+<h1>8. Use consistent naming</h1>
+<p>Consistent naming convention for resources in Terraform, can construct the name field using a combination of input variables and string interpolation. This allows us to dynamically create resource names that follow our specified naming convention. Here’s how we can implement this for your azurerm_resource_group resource</p>
+<pre><code class="language-tf">resource &quot;azurerm_resource_group&quot; &quot;rg&quot; {
+  name     = &quot;${var.prefix}-${var.resource_type}-${var.environment}&quot;
+  location = var.location
+}
+
+</code></pre>
+<h1>9. Generate Backend and Provider Configuration</h1>
+<p>By generating the <a href="http://provider.tf">provider.tf</a> and <a href="http://backend.tf">backend.tf</a> files dynamically, you ensure that all environments use a consistent configuration, reducing the likelihood of configuration drift.
+The backend configuration is critical for managing Terraform state files across different environments. The configuration ensures that state is stored securely and reliably.</p>
+<pre><code class="language-hcl">
+# The generate block dynamically creates a provider.tf file within the same directory. 
+# This file configures the Azure provider (azurerm) for Terraform. 
+# The if_exists = &quot;overwrite&quot; option ensures that the provider configuration is always up-to-date.
+generate &quot;provider&quot; {
+  path      = &quot;provider.tf&quot;                   # The name of the file to be generated.
+  if_exists = &quot;overwrite&quot;                     # Ensures the file is overwritten if it already exists.
+  contents  = &lt;&lt;EOF
+terraform {
+  required_providers {
+    azurerm = {
+      source  = &quot;hashicorp/azurerm&quot;           # Specifies the Azure provider from HashiCorp's registry.
+      version = &quot;~&gt; 3.0.2&quot;                    # Locks the provider version to avoid breaking changes.
+    }
+  }
+  required_version = &quot;&gt;= 1.1.0&quot;               # Ensures Terraform is at least version 1.1.0.
+}
+
+provider &quot;azurerm&quot; {
+  features {}                                 # Enables all necessary provider features.
+}
+EOF
+}
+# The backend configuration is critical for managing Terraform state files across different environments. 
+# The configuration ensures that state is stored securely and reliably.
+generate &quot;backend&quot; {
+  path      = &quot;backend.tf&quot;
+  if_exists = &quot;overwrite&quot;
+  contents  = &lt;&lt;EOF
+terraform {
+  backend &quot;azurerm&quot; {
+    resource_group_name  = &quot;kfn-study-rg-dev&quot;
+    storage_account_name = &quot;kfnterrastorage&quot; # Azure Storage Account for storing Terraform state.
+    container_name       = &quot;tfstate&quot;          # The container within the storage account that will hold the state files.
+    key                  = &quot;terraform.tfstate&quot;  #  The name of the state file for the current environment, ensuring that each environment has its own state file.
+  }
+}
+EOF
+}
+</code></pre>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

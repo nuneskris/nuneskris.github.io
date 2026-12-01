@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Collect - Extraction: Transfer Compressed Data  — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" aria-current="page">Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/architecture/">Architecture</a></p>
+    <h1>Collect - Extraction: Transfer Compressed Data </h1>
+    <p class="article-meta">
+      <span>Processing</span>
+      
+      <time datetime="2024">May 1, 2024</time>
+    </p>
+    <p class="page-lead">Move Compresssed data</p>
+  </header>
+  <div class="prose">
+    <p>Compressing data during ETL ingestion into the cloud offers several benefits, primarily related to performance, cost, and efficiency. Cloud storage costs are typically based on the amount of data stored. Compressing data reduces its size, leading to lower storage costs.</p>
+<p>Most importantly, compressed data is smaller, which means it can be transferred more quickly over the network. This is particularly important when moving large volumes of data to the cloud, as it speeds up the ingestion process and reduces the load on network resources, saving on bandwidth costs and time, which can be significant, especially when dealing with large volumes of data. An added bonus is cloud analytics tools naturally perform better with compressed data because they need to read less data from storage.</p>
+<p>I have a demo on how we can naturally use compressed formats on this <a href="https://nuneskris.github.io/engineering/Parquet-BestPracticeDemo">page</a>.</p>
+<p>I have another</p>
+<pre><code class="language-python"># Write the table to a Parquet file with dictionary encoding for 'category' and default encoding for others
+pyarpq.write_table(
+    pyar.Table.from_pandas(df_salesOrder, preserve_index=False),
+    'Data/SalesOrders.parquet',
+    use_dictionary=['SALESORG','LIFECYCLESTATUS','BILLINGSTATUS','DELIVERYSTATUS'],  # Specify dictionary encoding for the 'category' column
+    compression='SNAPPY',  # Use compression for better storage efficiency
+    data_page_version='2.0',  # Use data page version 2.0 for better performance
+    write_statistics=True
+)
+</code></pre>
+<p>Below is a case study which reflects highlights an uncommon mistake folks make.</p>
+<h2>Context</h2>
+<p>I have asked to analyze ETL issues which plagued a large manufacturing company. Data Stage was used for around 400 ETL Jobs to move and curate data from DB2 to AWS data warehousing needs.
+Most of their issues was supporting an SAP data workload which did some preprocessing on-premise and moved the data to S3 for further processing and analytics.
+Most of the issues were uncovered only when the data had reached S3 after a lead time of 9 hrs.
+There was a lot of processes in play to monitor the job which involved hand shakes by support engineers.
+Much of the energy was spent managing these processes to avoid these failures.
+Any issues or delays triggered SLA which were very tight and the loads were often a few days behind.</p>
+<h2>Task</h2>
+<p>I was to analyze the ETL jobs based on the ETL best practices. I walked through the flow with the logs and identified that the step where data is being loaded into S3 was the delay.
+There were around 150 files which were transferred to S3, larger files were broken to 5GB lists or 20 million rows.
+MARD had 56 million rows. These 5 GB files were transferred at 1.6 MB/s typical of enterprise upload speeds taking 50-70 mins for 5 GB.
+This totaled 8 hours of transfer time, which could be negated and reduce the time pressures significantly.</p>
+<h2>Action</h2>
+<p>I proposed a simple fix of compressing the files. The reason data was transferred as uncompressed was the original developers did not run a proper load test and AWS Data scientists wanted the data as flat files.</p>
+<img width="612" alt="image" src="/images/publications/CompressData.png">
+<h2>Result</h2>
+<p>Compressed large files and sent to S3. The current gzip operation compressed 5GB file to ~100 MB (~ compression ratio of 50) reducing it by 98%, bringing the 8hrs to 10mins.
+Use server-less solution:  Lambda function are trigger on arrival of the large file which triggers Glue to un-compress the file back to S3. This would incur a cost or $25 for Lambda and Glue.</p>
+<h2>Pricing</h2>
+<p>Lambda would need memory of 128 MB allocation. Even with 30 million invocation each month would cost $11 per month.
+An AWS Glue job of type Python shell can be allocated either 1 DPU or 0.0625 DPU. By default, AWS Glue allocates 0.0625 DPU to each Python shell job. You are billed $0.44 per DPU-Hour in increments of 1 second, rounded up to the nearest second, with a 1-minute minimum duration for each job of type Python shell. Max cost of $15 per month</p>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

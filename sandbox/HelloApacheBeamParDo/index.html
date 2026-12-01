@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Apache Beam Using Pardo in DataFlow — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" aria-current="page">Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/sandbox/">Sandbox</a></p>
+    <h1>Apache Beam Using Pardo in DataFlow</h1>
+    <p class="article-meta">
+      <span>Beam</span>
+      <span>Data Processing</span>
+      <time datetime="2024">June 1, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <img width="581" alt="image" src="https://github.com/user-attachments/assets/651cc19a-a639-4197-b155-b55fc1e2100a">
+<p>We had performed the same demonstration using SimpleFuntions. Refer <a href="https://nuneskris.github.io/sandbox/HelloApacheBeam">Page</a>.  We will be using Pardo Function for this.
+Refer <a href="https://github.com/nuneskris/hello-apache-beam">https://github.com/nuneskris/hello-apache-beam</a> for detailed description of the demo without Pardo.</p>
+<p>We will perform the same Apache Beam functions in the previous demo, with the below enhancements</p>
+<ol>
+<li>Using Pardo Functionss</li>
+<li>Running it on GCP Cloud using GCP DataFlow Runner</li>
+<li>Input and Output using GCP Storage</li>
+<li>Deploy from on-prem using maven</li>
+</ol>
+<p>Objectives</p>
+<ol>
+<li>Input Storage Bucket and file</li>
+<li>IAM Service Account with Permissions</li>
+<li>Beam Code</li>
+<li>Build POM</li>
+<li>Deploy</li>
+<li>Run and Validate</li>
+</ol>
+<h1>1. Input Storage Bucket and file</h1>
+<p><img src="https://github.com/user-attachments/assets/1a3a3181-1e65-47bf-a0dc-823f921ebe23" alt="image"></p>
+<h1>2. IAM Service Account with Permissions</h1>
+<p><img src="https://github.com/user-attachments/assets/b5d678db-2e4a-4271-97ac-1266985ae83c" alt="image"></p>
+<p>I have an addtional roles for BigQuery for another demo. Also created keys and downloaded them.</p>
+<h1>3. Beam Code</h1>
+<ul>
+<li>This pipeline reads cricket score data from a GCS file, processes it to filter and count the number of wickets per player and dismissal type, and then writes the results back to a GCS file.</li>
+<li>The DoFn classes are used for specific processing tasks, such as extracting data, filtering wickets, converting to key-value pairs, and summing values by key.</li>
+</ul>
+<pre><code class="language-java">package com.nuneskris.study.beam; 
+
+import org.apache.beam.sdk.Pipeline;
+import org.apache.beam.sdk.io.TextIO;
+import org.apache.beam.sdk.options.Description;
+import org.apache.beam.sdk.options.PipelineOptions;
+import org.apache.beam.sdk.options.PipelineOptionsFactory;
+import org.apache.beam.sdk.transforms.DoFn;
+import org.apache.beam.sdk.transforms.GroupByKey;
+import org.apache.beam.sdk.transforms.ParDo;
+import org.apache.beam.sdk.values.KV;
+
+/*
+ * This Java class, BeamScoreViaOnlyPardo, is an Apache Beam pipeline that processes a cricket score dataset. 
+ * The pipeline reads data from a file stored in Google Cloud Storage (GCS), processes it using several transformations (ParDo operations), 
+ * and writes the results back to GCS.
+ */
+public class BeamScoreViaOnlyPardo{
+	 
+	/*
+	 * JobOptions is an interface that extends PipelineOptions. It defines custom options for the pipeline, such as InputFile and OutputFile paths. 
+	 * These options are used to specify the location of input and output files.
+	 */
+	public interface JobOptions extends PipelineOptions {
+		
+		// this is the JSON option used for providing the location of the input and output file.
+	
+        @Description(&quot;Path of the file to read from&quot;)
+        String getInputFile();
+        void setInputFile(String value);
+
+        @Description(&quot;Path of the file to read from&quot;)
+        String getOutputFile();
+        void setOutputFile(String value);
+	}
+	
+	/*	
+	 * The main method is the entry point of the program.
+		 - It registers the JobOptions interface with PipelineOptionsFactory to handle the command-line arguments.
+		 - It then calls processViaPardo with the configured options.
+	 */
+	
+	public static void main(String[] args) throws Exception {
+    	PipelineOptionsFactory.register(JobOptions.class);
+    	JobOptions options = PipelineOptionsFactory
+    	        .fromArgs(args)
+    	        .withValidation()
+    	        .as(JobOptions.class);
+        
+    	processViaPardo(options);
+    }
+    
+	/*
+	 * This method sets up the pipeline.
+		- It reads data from the GCS file specified by getInputFile() using TextIO.read().
+		- The data is written to the GCS location specified by getOutputFile() using TextIO.write().
+		- withoutSharding() ensures that the output is written to a single file instead of multiple shards.
+	 */
+    private static void processViaPardo(JobOptions options) {
+        Pipeline pipeline = Pipeline.create(options);
+        pipeline.apply(&quot;Read from GCS&quot;, TextIO.read().from(options.getInputFile()))
+				        .apply(ParDo.of(new BeamScoreViaOnlyPardo.ExtractScore()))
+				        .apply(ParDo.of(new BeamScoreViaOnlyPardo.FilterWickets()))
+				        .apply(ParDo.of(new BeamScoreViaOnlyPardo.ConvertToKV()))
+				        .apply(GroupByKey.&lt;String, Integer&gt;create())
+				        .apply(ParDo.of(new BeamScoreViaOnlyPardo.SumUpValuesByKey()))
+                .apply(&quot;Write To GCS&quot;,TextIO.write().to(options.getOutputFile()).withoutSharding())
+                ;
+        pipeline.run().waitUntilFinish();
+    }
+    /** A {@link DoFn} that splits lines of text into individual column cells. */
+    // The first variable of the doFn is the input and the second variable id the output
+    /*
+     * ExtractScore is a DoFn (a function applied to elements in a PCollection).
+		- It splits each line of text (a string) into an array of strings (columns) by separating on commas.
+     */
+    public static class ExtractScore extends DoFn&lt;String, String[]&gt; {
+		private static final long serialVersionUID = -4296667754676058140L;
+		@ProcessElement
+        public void processElement(ProcessContext c) {
+            String[] words = c.element().split(&quot;,&quot;);
+            c.output(words);
+        }
+    }
+    // We filter by not calling .output for those rows which are filtered out
+    /*
+     * FilterWickets filters the data to only include rows where the 12th column (index 11) indicates a wicket (&quot;1&quot;).
+		- Rows that do not represent a wicket are not passed on to the next stage.
+     */
+    public static class FilterWickets extends  DoFn&lt;String[], String[]&gt; {
+		private static final long serialVersionUID = -3042129865531281093L;
+
+		@ProcessElement
+        public void processElement(ProcessContext c) {
+            if(c.element()[11].equalsIgnoreCase(&quot;1&quot;)) {
+                c.output(c.element());
+            }
+        }
+    }
+    
+    /*
+     * ConvertToKV creates a key-value pair (KV&lt;String, Integer&gt;).
+		- The key is a combination of the batsman and the type of dismissal, while the value is always 1, representing a single wicket.
+     */
+    public static class ConvertToKV extends  DoFn&lt;String[], KV&lt;String, Integer&gt;&gt; {
+		private static final long serialVersionUID = -4110309215590766497L;
+
+		@ProcessElement
+        public void processElement(ProcessContext c) {
+            String key = c.element()[4] + &quot;,&quot; + c.element()[12];
+            c.output(KV.of(key, Integer.valueOf(1)));
+        }
+    }
+    /*
+     * SumUpValuesByKey aggregates the wickets by summing up the values for each key (batsman and dismissal type).
+		- It outputs the total number of wickets for each key as a string.
+     */
+    public static class SumUpValuesByKey extends DoFn&lt;KV&lt;String, Iterable&lt;Integer&gt;&gt;, String&gt;{
+		private static final long serialVersionUID = -7808059852703100891L;
+
+		@ProcessElement
+        public void processElement(ProcessContext context) {
+            int totalWickets = 0;
+            String playerAndWicketType = context.element().getKey();
+            Iterable&lt;Integer&gt; wickets = context.element().getValue();
+            for (Integer amount : wickets) {
+                totalWickets += amount.intValue();
+            }
+            context.output(playerAndWicketType + &quot;,&quot; + totalWickets);
+        }
+    }
+}
+</code></pre>
+<h1>4. Build POM</h1>
+<p>This POM file is set up for an Apache Beam project that can run both locally using the Direct Runner and on Google Cloud Dataflow. It manages dependencies for Beam, SLF4J, and Google Cloud libraries, and it uses Maven plugins to compile the code, package it into a JAR, and bundle all dependencies into a single JAR for easy deployment.</p>
+<pre><code class="language-xml">&lt;project xmlns=&quot;http://maven.apache.org/POM/4.0.0&quot; xmlns:xsi=&quot;http://www.w3.org/2001/XMLSchema-instance&quot; xsi:schemaLocation=&quot;http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd&quot;&gt;
+  &lt;modelVersion&gt;4.0.0&lt;/modelVersion&gt;
+  &lt;groupId&gt;HelloApacheBeam&lt;/groupId&gt;
+  &lt;artifactId&gt;HelloApacheBeam&lt;/artifactId&gt;
+  &lt;version&gt;0.0.1-SNAPSHOT&lt;/version&gt;
+   &lt;properties&gt;
+        &lt;maven.compiler.source&gt;8&lt;/maven.compiler.source&gt;
+        &lt;maven.compiler.target&gt;8&lt;/maven.compiler.target&gt;
+        &lt;project.build.sourceEncoding&gt;UTF-8&lt;/project.build.sourceEncoding&gt;
+        &lt;maven-jar-plugin.version&gt;3.1.1&lt;/maven-jar-plugin.version&gt;
+        &lt;maven-shade-plugin.version&gt;3.2.4&lt;/maven-shade-plugin.version&gt;
+        &lt;maven-compiler-plugin.version&gt;3.8.0&lt;/maven-compiler-plugin.version&gt;
+        &lt;slf4j.version&gt;1.7.25&lt;/slf4j.version&gt;
+        &lt;beam-version&gt;2.58.0&lt;/beam-version&gt;
+    &lt;/properties&gt;
+    &lt;dependencies&gt;
+        &lt;!-- Apache Beam SDK --&gt;
+        &lt;dependency&gt;
+            &lt;groupId&gt;org.apache.beam&lt;/groupId&gt;
+            &lt;artifactId&gt;beam-sdks-java-core&lt;/artifactId&gt;
+            &lt;version&gt;${beam-version}&lt;/version&gt;
+        &lt;/dependency&gt;
+        &lt;dependency&gt;
+            &lt;groupId&gt;org.slf4j&lt;/groupId&gt;
+            &lt;artifactId&gt;slf4j-api&lt;/artifactId&gt;
+            &lt;version&gt;${slf4j.version}&lt;/version&gt;
+        &lt;/dependency&gt;
+        &lt;dependency&gt;
+            &lt;groupId&gt;org.slf4j&lt;/groupId&gt;
+            &lt;artifactId&gt;slf4j-jdk14&lt;/artifactId&gt;
+            &lt;version&gt;${slf4j.version}&lt;/version&gt;
+        &lt;/dependency&gt;
+        &lt;dependency&gt;
+	        &lt;groupId&gt;com.google.cloud&lt;/groupId&gt;
+	        &lt;artifactId&gt;google-cloud-bigquery&lt;/artifactId&gt;
+	        &lt;version&gt;2.29.0&lt;/version&gt;
+    	&lt;/dependency&gt;
+    	&lt;dependency&gt;
+	        &lt;groupId&gt;org.apache.beam&lt;/groupId&gt;
+	        &lt;artifactId&gt;beam-sdks-java-io-google-cloud-platform&lt;/artifactId&gt;
+	        &lt;version&gt;2.46.0&lt;/version&gt;
+	    &lt;/dependency&gt;
+
+    &lt;/dependencies&gt;
+    &lt;profiles&gt;
+        &lt;profile&gt;
+            &lt;id&gt;direct&lt;/id&gt;
+            &lt;activation&gt;
+                &lt;activeByDefault&gt;true&lt;/activeByDefault&gt;
+            &lt;/activation&gt;
+            &lt;dependencies&gt;
+                &lt;!-- Direct Runner for local execution --&gt;
+                &lt;dependency&gt;
+                    &lt;groupId&gt;org.apache.beam&lt;/groupId&gt;
+                    &lt;artifactId&gt;beam-runners-direct-java&lt;/artifactId&gt;
+                    &lt;version&gt;${beam-version}&lt;/version&gt;
+                    &lt;scope&gt;runtime&lt;/scope&gt;
+                &lt;/dependency&gt;
+            &lt;/dependencies&gt;
+        &lt;/profile&gt;
+        &lt;profile&gt;
+            &lt;id&gt;dataflow&lt;/id&gt;
+            &lt;dependencies&gt;
+                &lt;!-- Dataflow Runner for execution on GCP --&gt;
+                &lt;dependency&gt;
+                    &lt;groupId&gt;org.apache.beam&lt;/groupId&gt;
+                    &lt;artifactId&gt;beam-runners-google-cloud-dataflow-java&lt;/artifactId&gt;
+                    &lt;version&gt;${beam-version}&lt;/version&gt;
+                    &lt;!--&lt;scope&gt;runtime&lt;/scope&gt;--&gt;
+                &lt;/dependency&gt;
+                &lt;dependency&gt;
+                    &lt;groupId&gt;org.apache.beam&lt;/groupId&gt;
+                    &lt;artifactId&gt;beam-sdks-java-io-google-cloud-platform&lt;/artifactId&gt;
+                    &lt;version&gt;${beam-version}&lt;/version&gt;
+                &lt;/dependency&gt;
+            &lt;/dependencies&gt;
+        &lt;/profile&gt;
+    &lt;/profiles&gt;
+    &lt;build&gt;
+        &lt;plugins&gt;
+            &lt;plugin&gt;
+                &lt;groupId&gt;org.apache.maven.plugins&lt;/groupId&gt;
+                &lt;artifactId&gt;maven-compiler-plugin&lt;/artifactId&gt;
+                &lt;version&gt;${maven-compiler-plugin.version}&lt;/version&gt;
+            &lt;/plugin&gt;
+            &lt;plugin&gt;
+                &lt;groupId&gt;org.apache.maven.plugins&lt;/groupId&gt;
+                &lt;artifactId&gt;maven-jar-plugin&lt;/artifactId&gt;
+                &lt;version&gt;${maven-jar-plugin.version}&lt;/version&gt;
+            &lt;/plugin&gt;
+            &lt;plugin&gt;
+                &lt;groupId&gt;org.apache.maven.plugins&lt;/groupId&gt;
+                &lt;artifactId&gt;maven-shade-plugin&lt;/artifactId&gt;
+                &lt;version&gt;${maven-shade-plugin.version}&lt;/version&gt;
+                &lt;executions&gt;
+                    &lt;execution&gt;
+                        &lt;phase&gt;package&lt;/phase&gt;
+                        &lt;goals&gt;
+                            &lt;goal&gt;shade&lt;/goal&gt;
+                        &lt;/goals&gt;
+                        &lt;configuration&gt;
+                            &lt;finalName&gt;${project.artifactId}-bundled-${project.version}&lt;/finalName&gt;
+                            &lt;filters&gt;
+                                &lt;filter&gt;
+                                    &lt;artifact&gt;*:*&lt;/artifact&gt;
+                                    &lt;excludes&gt;
+                                        &lt;exclude&gt;META-INF/LICENSE&lt;/exclude&gt;
+                                        &lt;exclude&gt;META-INF/*.SF&lt;/exclude&gt;
+                                        &lt;exclude&gt;META-INF/*.DSA&lt;/exclude&gt;
+                                        &lt;exclude&gt;META-INF/*.RSA&lt;/exclude&gt;
+                                    &lt;/excludes&gt;
+                                &lt;/filter&gt;
+                            &lt;/filters&gt;
+                            &lt;transformers&gt;
+                                &lt;transformer implementation=&quot;org.apache.maven.plugins.shade.resource.ServicesResourceTransformer&quot; /&gt;
+                            &lt;/transformers&gt;
+                        &lt;/configuration&gt;
+                    &lt;/execution&gt;
+                &lt;/executions&gt;
+            &lt;/plugin&gt;
+        &lt;/plugins&gt;
+    &lt;/build&gt;
+&lt;/project&gt;
+</code></pre>
+<h1>5. Deploy</h1>
+<p>First we would need to set the credetials the service account would need to use.
+This command compiles the Java project, then runs the BeamScoreViaOnlyPardo class as a Dataflow job in Google Cloud. The job reads data from a specified input file in GCS, processes it, and writes the transformed data back to another file in GCS, using the DataflowRunner to execute the pipeline on Google Cloud’s Dataflow service.</p>
+<pre><code class="language-console">export GOOGLE_APPLICATION_CREDENTIALS=&quot;/path/to/your/service-account-file.json&quot;
+
+mvn compile exec:java \
+-Pdataflow \
+-Dexec.mainClass=com.nuneskris.study.beam.BeamScoreViaOnlyPardo \
+-Dexec.cleanupDaemonThreads=false \
+-Dexec.args=&quot; \
+--project=durable-pipe-431319-g7 \
+--region=us-central1 \
+--inputFile=gs://daflow-ingest-kfn-study/IPLMatches2008-2020.csv \
+--outputFile=gs://daflow-ingest-kfn-study/IPLMatches2008-2020-Transformed.csv \
+--runner=DataflowRunner&quot;
+</code></pre>
+<ol>
+<li>mvn compile exec:java:</li>
+</ol>
+<ul>
+<li>mvn compile: This command compiles the project, ensuring that all Java source files are compiled into bytecode.</li>
+<li>exec:java: This goal runs a Java program that is part of the project using Maven. It’s provided by the exec-maven-plugin.</li>
+</ul>
+<ol start="2">
+<li>-Pdataflow:</li>
+</ol>
+<ul>
+<li>This flag specifies the Maven profile to use when executing the command. In this case, it’s the dataflow profile. This profile likely includes dependencies and configurations specific to running the job on Google Cloud Dataflow.</li>
+</ul>
+<ol start="3">
+<li>-Dexec.mainClass=com.nuneskris.study.beam.BeamScoreViaOnlyPardo:</li>
+</ol>
+<ul>
+<li>This flag specifies the fully qualified name of the Java class containing the main method that will be executed. Here, the class is com.nuneskris.study.beam.BeamScoreViaOnlyPardo.</li>
+</ul>
+<ol start="4">
+<li>-Dexec.cleanupDaemonThreads=false:</li>
+</ol>
+<ul>
+<li>This option prevents Maven from attempting to clean up daemon threads upon completion. This is often necessary for long-running tasks or when using certain libraries that spawn threads.</li>
+</ul>
+<ol start="5">
+<li>-Dexec.args=“…”:
+This flag passes additional arguments to the Java program. These arguments are specific to the Apache Beam pipeline and configure how it runs. Let’s break down the arguments:</li>
+</ol>
+<ul>
+<li>–project=durable-pipe-431319-g7: Specifies the Google Cloud project ID where the Dataflow job will run.</li>
+<li>–region=us-central1: Defines the GCP region where the Dataflow job will be executed.</li>
+<li>–inputFile=gs://daflow-ingest-kfn-study/IPLMatches2008-2020.csv: The input file’s location in a Google Cloud Storage (GCS) bucket. The Dataflow job will read data from this file.</li>
+<li>–outputFile=gs://daflow-ingest-kfn-study/IPLMatches2008-2020-Transformed.csv: The output file’s location in GCS where the transformed data will be written.</li>
+<li>–runner=DataflowRunner: Specifies that the job should be executed on Google Cloud Dataflow, which is a fully managed service for running Apache Beam pipelines.</li>
+</ul>
+<h1>6. Run and Validate</h1>
+<p>Run the above command in a terminal
+<img src="https://github.com/user-attachments/assets/d63b083c-0c97-4d30-b58e-d01120718cc1" alt="image"></p>
+<p>We canw e job was deployed and also executed.</p>
+<p><img src="https://github.com/user-attachments/assets/fe171b23-f87b-4734-9b45-65d720759ecf" alt="image"></p>
+<p><img src="https://github.com/user-attachments/assets/edf595b0-0b4b-476e-bbf5-494d1f8a480f" alt="image"></p>
+<ul>
+<li>File created in the bucket</li>
+</ul>
+<p><img src="https://github.com/user-attachments/assets/4bb73c1c-7f3b-49be-aa4c-e39a3f165c4d" alt="image"></p>
+<p><img src="https://github.com/user-attachments/assets/3c1b8888-f914-4847-82f4-f851b06efaef" alt="image"></p>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

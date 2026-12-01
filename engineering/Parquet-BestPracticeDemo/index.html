@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Parquet: Best practices demonstration — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" aria-current="page">Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/engineering/">Engineering</a></p>
+    <h1>Parquet: Best practices demonstration</h1>
+    <p class="article-meta">
+      
+      <span>Talk</span>
+      <time datetime="2024">February 1, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <p>A often overlooked feature of Parquet is its support for Interoperability which is key to enterprise data plaforms which serves different tools and systems, facilitating data exchange and integration.
+This is my take on Parquet best practices and I have used python-pyarrow to demonstrate them.</p>
+<h1>Parquet - a widely adopted standard file format:  Best practices demonstration</h1>
+<p>Focus is on</p>
+<ol>
+<li>Use  Appropriate Data Types
+1.1 Date and Time:
+1.2 Avoid Nulls When Possible
+1.3 Numerical Data</li>
+<li>Leverage Compression and Encoding
+2.1 Dictionary Encoding
+2.2 Run-Length and Delta Encoding</li>
+<li>Partitioning</li>
+<li>Nested Data Structures</li>
+<li>Schema Evolution</li>
+</ol>
+<pre><code class="language-python">import pandas as pd
+import pyarrow as pyar
+import pyarrow.parquet as pyarpq
+import pyarrow.dataset as pyards
+import pyarrow.csv as pyarcsv
+</code></pre>
+<h2>Cleaning up the initial schema</h2>
+<p>To save time creating the schema, we can use the schema which pyarrow automatically generates.
+However it would not be ideal and we would need to redesign the schema based on the best practices.
+Though Parquet stores the schema along the with the data, Pyarrow uses a seperate Schema object to manage the schama. This schema can also be seperately saved and managed.
+Also as a baseline we will save it as a Parquet and also save the schema as .metadata and redesign the schema.
+The schema of tables are printed for reference.</p>
+<pre><code class="language-python"># Read a CSV file into a PyArrow Table and infer the schema
+def parse_schema(schema_str):
+    type_mapping = {
+        &quot;int64&quot;: pyar.int64(),
+        &quot;string&quot;: pyar.string(),
+        &quot;float64&quot;: pyar.float64(),
+        &quot;double&quot;: pyar.float64(),
+        &quot;null&quot;: pyar.string(),
+        'binary':pyar.binary()
+    }
+    fields = []
+    for line in schema_str.strip().split('\n'):
+        name, type_str = line.split(': ')
+        pa_type = type_mapping[type_str]
+        fields.append(pyar.field(name, pa_type))
+    return pyar.schema(fields)
+    
+def parseTables():
+    tables = ['Addresses','BusinessPartners','ProductCategories','ProductCategoryText','Products','ProductTexts','SalesOrderItems','SalesOrders','Employees']
+    for tableName in tables:
+        tablepyar = pyarcsv.read_csv('Data/'+tableName+'.csv')
+        csvSchema = tablepyar.schema.to_string();
+        print(f'_____________ {tableName}__________________')
+        parquet_scheama = parse_schema(csvSchema)
+        print(parquet_scheama.to_string().replace('\n',','))
+        convert_options= pyarcsv.ConvertOptions(column_types=parquet_scheama)
+        custom_csv_format = pyards.CsvFileFormat(convert_options=convert_options)
+        dataset = pyards.dataset('Data/'+tableName+'.csv', format=custom_csv_format)
+        # Write to Parquet
+        table_parquet_table = dataset.to_table()
+        pyarpq.write_metadata(table_parquet_table.schema,'Data/'+tableName+'.metadata')
+        pyarpq.write_table(table_parquet_table, 'Data/'+tableName+ '.parquet')
+
+parseTables();
+
+</code></pre>
+<p>_____________ Addresses__________________
+ADDRESSID: int64,CITY: string,POSTALCODE: string,STREET: string,BUILDING: int64,COUNTRY: string,REGION: string,ADDRESSTYPE: int64,VALIDITY_STARTDATE: int64,VALIDITY_ENDDATE: int64,LATITUDE: double,LONGITUDE: double
+_____________ BusinessPartners__________________
+PARTNERID: int64,PARTNERROLE: int64,EMAILADDRESS: string,PHONENUMBER: int64,FAXNUMBER: string,WEBADDRESS: string,ADDRESSID: int64,COMPANYNAME: string,LEGALFORM: string,CREATEDBY: int64,CREATEDAT: int64,CHANGEDBY: int64,CHANGEDAT: int64,CURRENCY: string
+_____________ ProductCategories__________________
+PRODCATEGORYID: string,CREATEDBY: int64,CREATEDAT: int64
+_____________ ProductCategoryText__________________
+PRODCATEGORYID: string,LANGUAGE: string,SHORT_DESCR: string,MEDIUM_DESCR: string,LONG_DESCR: string
+_____________ Products__________________
+PRODUCTID: string,TYPECODE: string,PRODCATEGORYID: string,CREATEDBY: int64,CREATEDAT: int64,CHANGEDBY: int64,CHANGEDAT: int64,SUPPLIER_PARTNERID: int64,TAXTARIFFCODE: int64,QUANTITYUNIT: string,WEIGHTMEASURE: double,WEIGHTUNIT: string,CURRENCY: string,PRICE: int64,WIDTH: string,DEPTH: string,HEIGHT: string,DIMENSIONUNIT: string,PRODUCTPICURL: string
+_____________ ProductTexts__________________
+PRODUCTID: string,LANGUAGE: string,SHORT_DESCR: string,MEDIUM_DESCR: string,LONG_DESCR: string
+_____________ SalesOrderItems__________________
+SALESORDERID: int64,SALESORDERITEM: int64,PRODUCTID: string,NOTEID: string,CURRENCY: string,GROSSAMOUNT: int64,NETAMOUNT: double,TAXAMOUNT: double,ITEMATPSTATUS: string,OPITEMPOS: string,QUANTITY: int64,QUANTITYUNIT: string,DELIVERYDATE: int64
+_____________ SalesOrders__________________
+SALESORDERID: int64,CREATEDBY: int64,CREATEDAT: int64,CHANGEDBY: int64,CHANGEDAT: int64,FISCVARIANT: string,FISCALYEARPERIOD: int64,NOTEID: string,PARTNERID: int64,SALESORG: string,CURRENCY: string,GROSSAMOUNT: int64,NETAMOUNT: double,TAXAMOUNT: double,LIFECYCLESTATUS: string,BILLINGSTATUS: string,DELIVERYSTATUS: string
+_____________ Employees__________________
+EMPLOYEEID: int64,NAME_FIRST: string,NAME_MIDDLE: string,NAME_LAST: string,NAME_INITIALS: string,SEX: string,LANGUAGE: string,PHONENUMBER: string,EMAILADDRESS: string,LOGINNAME: string,ADDRESSID: int64,VALIDITY_STARTDATE: int64,VALIDITY_ENDDATE: int64</p>
+<p><img src="https://github.com/nuneskris/nuneskris.github.io/assets/82786764/7a730e9f-6946-4a86-ab2d-552b28876875" alt="image"></p>
+<p>We will be focusing on SalesOrders and slowly improve on the schema to demonstrate the first few best practices.</p>
+<pre><code class="language-python">df_salesOrder = pd.read_csv('Data/SalesOrders.csv')
+schemaString = pyarpq.read_schema(&quot;Data/SalesOrders.metadata&quot;).to_string().replace('\n',',')
+print(f&quot;schema as Sales Order Data  {schemaString}&quot;)
+df_salesOrder.head(2)
+</code></pre>
+<p>schema as Sales Order Data  SALESORDERID: int64,CREATEDBY: int64,CREATEDAT: int64,CHANGEDBY: int64,CHANGEDAT: int64,FISCVARIANT: string,FISCALYEARPERIOD: int64,NOTEID: string,PARTNERID: int64,SALESORG: string,CURRENCY: string,GROSSAMOUNT: int64,NETAMOUNT: double,TAXAMOUNT: double,LIFECYCLESTATUS: string,BILLINGSTATUS: string,DELIVERYSTATUS: string</p>
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+<p>.dataframe tbody tr th {
+vertical-align: top;
+}</p>
+<p>.dataframe thead th {
+text-align: right;
+}
+</style></p>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>SALESORDERID</th>
+      <th>CREATEDBY</th>
+      <th>CREATEDAT</th>
+      <th>CHANGEDBY</th>
+      <th>CHANGEDAT</th>
+      <th>FISCVARIANT</th>
+      <th>FISCALYEARPERIOD</th>
+      <th>NOTEID</th>
+      <th>PARTNERID</th>
+      <th>SALESORG</th>
+      <th>CURRENCY</th>
+      <th>GROSSAMOUNT</th>
+      <th>NETAMOUNT</th>
+      <th>TAXAMOUNT</th>
+      <th>LIFECYCLESTATUS</th>
+      <th>BILLINGSTATUS</th>
+      <th>DELIVERYSTATUS</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>500000000</td>
+      <td>4</td>
+      <td>20180111</td>
+      <td>4</td>
+      <td>20180116</td>
+      <td>K4</td>
+      <td>2018001</td>
+      <td>NaN</td>
+      <td>100000022</td>
+      <td>APJ</td>
+      <td>USD</td>
+      <td>13587</td>
+      <td>11888.625</td>
+      <td>1698.375</td>
+      <td>C</td>
+      <td>C</td>
+      <td>C</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>500000001</td>
+      <td>2</td>
+      <td>20180112</td>
+      <td>2</td>
+      <td>20180115</td>
+      <td>K4</td>
+      <td>2018001</td>
+      <td>NaN</td>
+      <td>100000026</td>
+      <td>EMEA</td>
+      <td>USD</td>
+      <td>12622</td>
+      <td>11044.250</td>
+      <td>1577.750</td>
+      <td>C</td>
+      <td>C</td>
+      <td>C</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+<h2>Best Practice 1. Use  Appropriate Data Types</h2>
+<p>Choose the Right Data Types for performance and storage</p>
+<h3>1.1 Date and Time:</h3>
+<p>Use timestamp or date types for temporal data. The Sales Order has CREATEDAT and CHANGEDAT as int and we wull update it as date32.</p>
+<p>We will use the existing metadata schema file for sales order update it and use it to save the modified dataframe.</p>
+<p>Step 1: # using pandas to change the string yymmdd into a date
+Step 2: # get the index and update the schema to date32
+Step 3: # Convert the DataFrame to a PyArrow Table using the updated schema and save the new parquet file.</p>
+<pre><code class="language-python">file = pyarpq.ParquetFile('Data/SalesOrders.parquet')
+print(f&quot;There is a schema which is embedded within the parquet file \n {file.schema}&quot;);
+</code></pre>
+<p>There is a schema which is embedded within the parquet file
+&lt;pyarrow._parquet.ParquetSchema object at 0x11a366d80&gt;
+required group field_id=-1 schema {
+optional int64 field_id=-1 SALESORDERID;
+optional int64 field_id=-1 CREATEDBY;
+optional int64 field_id=-1 CREATEDAT;
+optional int64 field_id=-1 CHANGEDBY;
+optional int64 field_id=-1 CHANGEDAT;
+optional binary field_id=-1 FISCVARIANT (String);
+optional int64 field_id=-1 FISCALYEARPERIOD;
+optional binary field_id=-1 NOTEID (String);
+optional int64 field_id=-1 PARTNERID;
+optional binary field_id=-1 SALESORG (String);
+optional binary field_id=-1 CURRENCY (String);
+optional int64 field_id=-1 GROSSAMOUNT;
+optional double field_id=-1 NETAMOUNT;
+optional double field_id=-1 TAXAMOUNT;
+optional binary field_id=-1 LIFECYCLESTATUS (String);
+optional binary field_id=-1 BILLINGSTATUS (String);
+optional binary field_id=-1 DELIVERYSTATUS (String);
+}</p>
+<pre><code class="language-python"># using pandas to change the string yymmdd into a date
+df_salesOrder['CREATEDAT'] = pd.to_datetime(df_salesOrder['CREATEDAT'], format='%Y%m%d')
+df_salesOrder['CHANGEDAT'] = pd.to_datetime(df_salesOrder['CHANGEDAT'], format='%Y%m%d')
+
+# reading the schema from the file
+myschema = pyarpq.read_schema(&quot;Data/SalesOrders.metadata&quot;)
+# get the index and update the schema to date32. date64 is for ms which is not required
+index = pyar.Schema.get_field_index(myschema, 'CREATEDAT')
+myschema = pyar.Schema.set(myschema, index, pyar.field('CREATEDAT', pyar.date32()))
+index = pyar.Schema.get_field_index(myschema, 'CHANGEDAT')
+myschema = pyar.Schema.set(myschema, index, pyar.field('CHANGEDAT', pyar.date32()))
+
+# Convert the DataFrame to a PyArrow Table using the schema
+sales_order_table = pyar.Table.from_pandas(df_salesOrder, schema=myschema)
+pyarpq.write_table(
+    sales_order_table,
+    'Data/SalesOrders.parquet'
+)
+pyarpq.write_metadata(myschema,'Data/SalesOrders.metadata')
+# printing the metadata so we are replacing newlines to read it easily
+updatedSchema = myschema.to_string().replace('\n',',')
+
+print(f&quot;the new updated schema --&gt; CREATEDAT and CHANGEDAT are updated to date32 format &quot;)
+print('----------------------------------------------------------------------------------------------------------')
+print(updatedSchema)
+updatedParquetfile = pyarpq.ParquetFile('Data/SalesOrders.parquet')
+print('----------------------------------------------------------------------------------------------------------')
+print('Even the schema on attached to the parquet file is updated.')
+print('----------------------------------------------------------------------------------------------------------')
+updatedParquetfile.schema
+</code></pre>
+<p>the new updated schema --&gt; CREATEDAT and CHANGEDAT are updated to date32 format
+----------------------------------------------------------------------------------------------------------
+SALESORDERID: int64,CREATEDBY: int64,CREATEDAT: date32[day],CHANGEDBY: int64,CHANGEDAT: date32[day],FISCVARIANT: string,FISCALYEARPERIOD: int64,NOTEID: string,PARTNERID: int64,SALESORG: string,CURRENCY: string,GROSSAMOUNT: int64,NETAMOUNT: double,TAXAMOUNT: double,LIFECYCLESTATUS: string,BILLINGSTATUS: string,DELIVERYSTATUS: string
+----------------------------------------------------------------------------------------------------------
+Even the schema on attached to the parquet file is updated.
+----------------------------------------------------------------------------------------------------------</p>
+<p>&lt;pyarrow._parquet.ParquetSchema object at 0x118e5cec0&gt;
+required group field_id=-1 schema {
+optional int64 field_id=-1 SALESORDERID;
+optional int64 field_id=-1 CREATEDBY;
+optional int32 field_id=-1 CREATEDAT (Date);
+optional int64 field_id=-1 CHANGEDBY;
+optional int32 field_id=-1 CHANGEDAT (Date);
+optional binary field_id=-1 FISCVARIANT (String);
+optional int64 field_id=-1 FISCALYEARPERIOD;
+optional binary field_id=-1 NOTEID (String);
+optional int64 field_id=-1 PARTNERID;
+optional binary field_id=-1 SALESORG (String);
+optional binary field_id=-1 CURRENCY (String);
+optional int64 field_id=-1 GROSSAMOUNT;
+optional double field_id=-1 NETAMOUNT;
+optional double field_id=-1 TAXAMOUNT;
+optional binary field_id=-1 LIFECYCLESTATUS (String);
+optional binary field_id=-1 BILLINGSTATUS (String);
+optional binary field_id=-1 DELIVERYSTATUS (String);
+}</p>
+<h3>1.2 Avoid Nulls When Possible:</h3>
+<p>Design the schema to minimize the use of nulls, as they can affect performance.
+NOTEID is null and we will drop the column from the dataframe and also update the schema</p>
+<pre><code class="language-python"># defining this as a function as we will use this a few times.
+def updateParquetAndMetaData(df_salesOrder, myschema):
+    sales_order_table = pyar.Table.from_pandas(df_salesOrder, schema=myschema)
+    pyarpq.write_table(
+        sales_order_table,
+        'Data/SalesOrders.parquet'
+    )
+    pyarpq.write_metadata(myschema,'Data/SalesOrders.metadata')
+    updatedSchema = myschema.to_string().replace('\n',',')
+    print(updatedSchema)
+    
+# Using Pandas to drop the column 
+df_salesOrder = df_salesOrder.drop(['NOTEID'],axis =1)
+# removing the column from the meta data too.
+index = pyar.Schema.get_field_index(myschema, 'NOTEID')
+myschema = pyar.Schema.remove(myschema, index)
+
+print(&quot;the new updated schema --&gt; removed the NOTEID \n&quot;)
+print('----------------------------------------------------------------------------------------------------------')
+updateParquetAndMetaData(df_salesOrder, myschema)
+
+</code></pre>
+<p>the new updated schema --&gt; removed the NOTEID</p>
+<p>----------------------------------------------------------------------------------------------------------
+SALESORDERID: int64,CREATEDBY: int64,CREATEDAT: date32[day],CHANGEDBY: int64,CHANGEDAT: date32[day],FISCVARIANT: string,FISCALYEARPERIOD: int64,PARTNERID: int64,SALESORG: string,CURRENCY: string,GROSSAMOUNT: int64,NETAMOUNT: double,TAXAMOUNT: double,LIFECYCLESTATUS: string,BILLINGSTATUS: string,DELIVERYSTATUS: string</p>
+<h3>1.3 Numerical Data: Use integer or floating-point types to make them more appropriate.</h3>
+<p>Modifying float64 to float32 as it would suffice for the values we would need.</p>
+<pre><code class="language-python">index = pyar.Schema.get_field_index(myschema, 'TAXAMOUNT')
+myschema = pyar.Schema.set(myschema, index, pyar.field('TAXAMOUNT', pyar.float32()))
+index = pyar.Schema.get_field_index(myschema, 'NETAMOUNT')
+myschema = pyar.Schema.set(myschema, index, pyar.field('NETAMOUNT', pyar.float32()))
+index = pyar.Schema.get_field_index(myschema, 'GROSSAMOUNT')
+myschema = pyar.Schema.set(myschema, index, pyar.field('GROSSAMOUNT', pyar.int32()))
+
+print(f&quot;the new updated schema -&gt; abover 3 columns would be updated to float from double&quot;)
+print('----------------------------------------------------------------------------------------------------------')
+updateParquetAndMetaData(df_salesOrder, myschema)
+</code></pre>
+<p>the new updated schema -&gt; abover 3 columns would be updated to float from double
+----------------------------------------------------------------------------------------------------------
+SALESORDERID: int64,CREATEDBY: int64,CREATEDAT: date32[day],CHANGEDBY: int64,CHANGEDAT: date32[day],FISCVARIANT: string,FISCALYEARPERIOD: int64,PARTNERID: int64,SALESORG: string,CURRENCY: string,GROSSAMOUNT: int32,NETAMOUNT: float,TAXAMOUNT: float,LIFECYCLESTATUS: string,BILLINGSTATUS: string,DELIVERYSTATUS: string</p>
+<h2>Best Practice 2. Leverage Compression and Encoding</h2>
+<p>Column-Specific Compression: Choose appropriate compression methods for each column based on the data type and characteristics.
+Encoding Techniques: Use encoding techniques like dictionary encoding, run-length encoding, or delta encoding to further optimize storage and performance.
+Text Data: Use string types, but avoid using strings for numerical or categorical data.</p>
+<h3>2.1 Dictionary Encoding</h3>
+<p>dictionary&lt;values=string, indices=int8, ordered=0&gt;: This indicates that the category column is stored as a dictionary-encoded column, where the unique values are of type string, and the indices pointing to these values are of type int8.
+Benefits of Dictionary Encoding
+Storage Efficiency: Only unique values are stored once, reducing storage space.
+Query Performance: Lookups are faster as the data is compact and indices are used for comparison.</p>
+<h4>When to use??? Use for columns with low cardinality and high repetition (use_dictionary parameter).</h4>
+<p>Step 1: Dataframe.astype(‘category’) will automatically convert to catagory
+Step 2: pyar.field(‘LIFECYCLESTATUS’, pyar.dictionary(pyar.int8(), pyar.utf8())) to define the category</p>
+<pre><code class="language-python"># Convert the 'category' column to a categorical type
+df_salesOrder['LIFECYCLESTATUS'] = df_salesOrder['LIFECYCLESTATUS'].astype('category')
+df_salesOrder['BILLINGSTATUS'] = df_salesOrder['BILLINGSTATUS'].astype('category')
+df_salesOrder['DELIVERYSTATUS'] = df_salesOrder['DELIVERYSTATUS'].astype('category')
+df_salesOrder['SALESORG'] = df_salesOrder['SALESORG'].astype('category')
+
+index = pyar.Schema.get_field_index(myschema, 'LIFECYCLESTATUS')
+myschema = pyar.Schema.set(myschema, index, pyar.field('LIFECYCLESTATUS', pyar.dictionary(pyar.int8(), pyar.utf8())))
+index = pyar.Schema.get_field_index(myschema, 'BILLINGSTATUS')
+myschema = pyar.Schema.set(myschema, index, pyar.field('BILLINGSTATUS', pyar.dictionary(pyar.int8(), pyar.utf8())))
+index = pyar.Schema.get_field_index(myschema, 'DELIVERYSTATUS')
+myschema = pyar.Schema.set(myschema, index, pyar.field('DELIVERYSTATUS', pyar.dictionary(pyar.int8(), pyar.utf8())))
+index = pyar.Schema.get_field_index(myschema, 'SALESORG')
+myschema = pyar.Schema.set(myschema, index, pyar.field('SALESORG', pyar.dictionary(pyar.int8(), pyar.utf8())))
+
+print(f&quot;We can see the columns are updated to a dictionary&quot;)
+print('----------------------------------------------------------------------------------------------------------')
+updateParquetAndMetaData(df_salesOrder, myschema)
+</code></pre>
+<p>We can see the columns are updated to a dictionary
+----------------------------------------------------------------------------------------------------------
+SALESORDERID: int64,CREATEDBY: int64,CREATEDAT: date32[day],CHANGEDBY: int64,CHANGEDAT: date32[day],FISCVARIANT: string,FISCALYEARPERIOD: int64,PARTNERID: int64,SALESORG: dictionary&lt;values=string, indices=int8, ordered=0&gt;,CURRENCY: string,GROSSAMOUNT: int32,NETAMOUNT: float,TAXAMOUNT: float,LIFECYCLESTATUS: dictionary&lt;values=string, indices=int8, ordered=0&gt;,BILLINGSTATUS: dictionary&lt;values=string, indices=int8, ordered=0&gt;,DELIVERYSTATUS: dictionary&lt;values=string, indices=int8, ordered=0&gt;</p>
+<h3>2.2 Run-Length and Delta Encoding</h3>
+<p>RLE is a simple and efficient form of data compression where sequences of the same data value (runs) are stored as a single data value and a count, rather than as the original run.
+This technique is particularly effective for data that contains many consecutive repeated values.
+Default encoding is typically enabled which can include RLE for certain data types. However if we want to maintain Dictionary encoding for specific colummns we would need to specify them.
+PyArrow automatically applies delta encoding to integer columns where appropriate</p>
+<p>Step: # Write the table to a Parquet file with dictionary encoding for ‘category’ and default encoding for others</p>
+<pre><code class="language-python"># Write the table to a Parquet file with dictionary encoding for 'category' and default encoding for others
+pyarpq.write_table(
+    pyar.Table.from_pandas(df_salesOrder, preserve_index=False),
+    'Data/SalesOrders.parquet',
+    use_dictionary=['SALESORG','LIFECYCLESTATUS','BILLINGSTATUS','DELIVERYSTATUS'],  # Specify dictionary encoding for the 'category' column
+    compression='SNAPPY',  # Use compression for better storage efficiency
+    data_page_version='2.0',  # Use data page version 2.0 for better performance
+    write_statistics=True
+)
+</code></pre>
+<h2>Best Practice 3  Partitioning</h2>
+<p>Partitioning Strategy: Design your schema to include partition columns that make sense for your queries. Common partition columns are dates, geographic regions, or user IDs.</p>
+<p>Balance Partition Size: Ensure that partitions are neither too large nor too small. Aim for a partition size that strikes a balance between query performance and manageability.</p>
+<p>We will split fiscal year which is a yyyy0mm format and partition it year and month. This is very typical.</p>
+<p>Step 1: spliting the FISCALYEARPERIOD into Month and year
+Step 2: Now we are going to update the schema with Fiscalyear and Fiscal month.
+Step 3: Generate Table from DF
+Step 4: write_to_dataset and mention and mention partitions.</p>
+<pre><code class="language-python"># spliting the FISCALYEARPERIOD into Month and year
+# Also we will remove the FISCALYEARPERIOD column
+df_salesOrder[['FISCALYEAR', 'FISCALMONTH']] = df_salesOrder['FISCALYEARPERIOD'].apply(lambda x: pd.Series([int(str(x)[:4]), int(str(x)[5:])])  )
+# Now we are going to update the schema with Fiscalyear and Fiscal month. They will not be columns but folders
+new_fields =[ pyar.field('FISCALYEAR',pyar.int64()),
+                                    pyar.field('FISCALMONTH',pyar.int64())
+                                    ]
+# Combine existing fields with new fields
+myschema = pyar.schema(list(myschema) + new_fields)
+df_salesOrder = df_salesOrder.drop(['FISCALYEARPERIOD'], axis = 1);
+# removing the column from the meta data too.
+index = pyar.Schema.get_field_index(myschema, 'FISCALYEARPERIOD')
+myschema = pyar.Schema.remove(myschema, index)
+# Generate Table from DF
+table_SalesOrder = pyar.Table.from_pandas(df_salesOrder, myschema )
+partition_cols = ['FISCALYEAR', 'FISCALMONTH']
+pyarpq.write_to_dataset(
+    table_SalesOrder,
+    root_path='SalerOrderPartition',
+    use_dictionary=['SALESORG','LIFECYCLESTATUS','BILLINGSTATUS','DELIVERYSTATUS'],  # Specify dictionary encoding for the 'category' column
+    compression='SNAPPY',  # Use compression for better storage efficiency
+    partition_cols= partition_cols,
+    schema = myschema
+)
+pyarpq.write_metadata(myschema,'Data/SalesOrders.metadata')
+# print schema
+updatedSchema = myschema.to_string().replace('\n',',')
+print(f&quot;Updated Schema \n {updatedSchema}&quot;)
+df_salesOrder.head(3)
+</code></pre>
+<p>Updated Schema
+SALESORDERID: int64,CREATEDBY: int64,CREATEDAT: date32[day],CHANGEDBY: int64,CHANGEDAT: date32[day],FISCVARIANT: string,PARTNERID: int64,SALESORG: dictionary&lt;values=string, indices=int8, ordered=0&gt;,CURRENCY: string,GROSSAMOUNT: int32,NETAMOUNT: float,TAXAMOUNT: float,LIFECYCLESTATUS: dictionary&lt;values=string, indices=int8, ordered=0&gt;,BILLINGSTATUS: dictionary&lt;values=string, indices=int8, ordered=0&gt;,DELIVERYSTATUS: dictionary&lt;values=string, indices=int8, ordered=0&gt;,FISCALYEAR: int64,FISCALMONTH: int64</p>
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+<p>.dataframe tbody tr th {
+vertical-align: top;
+}</p>
+<p>.dataframe thead th {
+text-align: right;
+}
+</style></p>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>SALESORDERID</th>
+      <th>CREATEDBY</th>
+      <th>CREATEDAT</th>
+      <th>CHANGEDBY</th>
+      <th>CHANGEDAT</th>
+      <th>FISCVARIANT</th>
+      <th>PARTNERID</th>
+      <th>SALESORG</th>
+      <th>CURRENCY</th>
+      <th>GROSSAMOUNT</th>
+      <th>NETAMOUNT</th>
+      <th>TAXAMOUNT</th>
+      <th>LIFECYCLESTATUS</th>
+      <th>BILLINGSTATUS</th>
+      <th>DELIVERYSTATUS</th>
+      <th>FISCALYEAR</th>
+      <th>FISCALMONTH</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>500000000</td>
+      <td>4</td>
+      <td>2018-01-11</td>
+      <td>4</td>
+      <td>2018-01-16</td>
+      <td>K4</td>
+      <td>100000022</td>
+      <td>APJ</td>
+      <td>USD</td>
+      <td>13587</td>
+      <td>11888.625</td>
+      <td>1698.375</td>
+      <td>C</td>
+      <td>C</td>
+      <td>C</td>
+      <td>2018</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>500000001</td>
+      <td>2</td>
+      <td>2018-01-12</td>
+      <td>2</td>
+      <td>2018-01-15</td>
+      <td>K4</td>
+      <td>100000026</td>
+      <td>EMEA</td>
+      <td>USD</td>
+      <td>12622</td>
+      <td>11044.250</td>
+      <td>1577.750</td>
+      <td>C</td>
+      <td>C</td>
+      <td>C</td>
+      <td>2018</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>500000002</td>
+      <td>5</td>
+      <td>2018-01-15</td>
+      <td>5</td>
+      <td>2018-01-20</td>
+      <td>K4</td>
+      <td>100000018</td>
+      <td>APJ</td>
+      <td>USD</td>
+      <td>45655</td>
+      <td>39948.125</td>
+      <td>5706.875</td>
+      <td>C</td>
+      <td>C</td>
+      <td>C</td>
+      <td>2018</td>
+      <td>1</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+<p><img src="https://github.com/nuneskris/nuneskris.github.io/assets/82786764/e248b65d-d0e1-49d8-9a31-5b2669cd1c23" alt="image"></p>
+<h2>Best Practice 4  Nested Data Structures</h2>
+<p>Use Nested Structures: Parquet supports complex nested data structures (e.g., maps, arrays, structs). Use them to represent hierarchical data more efficiently.
+Flatten When Necessary: If nested structures complicate querying, consider flattening the schema.</p>
+<h5>Normalized Data Makes Life Easy</h5>
+<p>Avoid excessive nesting. Deeply nested structures can be harder to query and may impact performance. Normalize your data where possible.</p>
+<h5>When to Nest Data:</h5>
+<ol>
+<li>When columns are always accessed together, nesting can make sense.</li>
+<li>Read-heavy where performance if impacted because of the need for joins.</li>
+<li>Self-Contained Data</li>
+</ol>
+<h5>When to Normalize:</h5>
+<ol>
+<li>For nested structures, use struct, list, or map types where appropriate.</li>
+<li>If nesting leads to significant data redundancy (e.g., repeating user information for every order)</li>
+<li>When down stream systems need to process data. ETL pipelines work better with normalized tables</li>
+<li>When nested data have relationships with other data entities which are independently managed or queried.</li>
+</ol>
+<p>Reduce Redundancy: Avoid storing redundant data.
+Normalize your schema to reduce duplication, but balance it with the need for efficient querying.</p>
+<p>To demonstrate Nesting we will Nest the Business partners and Address. Another typical usecase</p>
+<p>Step 1: To make this convenient, I set a prefix on these columns and so that they can be easily identified and then removed once the df is merged.
+Step 2: Merging the dataframe
+Step 3: create Dictionary for the nested df (format required for the nesting)
+Step 4: Drop the of the uneeed columns
+Step 5: Update new schema with struct data type
+Step 6: generate parquet</p>
+<pre><code class="language-python">df_BusinessPartners = pd.read_csv('Data/BusinessPartners.csv')
+df_Addresses = pd.read_csv('Data/Addresses.csv')
+# creating a prefix
+for col in df_Addresses.columns:
+    df_Addresses.rename(columns = {col:'Addresses_'+col}, inplace = True)
+df_Addresses['ADDRESSID'] = df_Addresses['Addresses_ADDRESSID'].copy()
+# Merging the dataframe
+merged_df = pd.merge(df_BusinessPartners, df_Addresses, on='ADDRESSID')
+</code></pre>
+<pre><code class="language-python">
+def nestColumn(X):
+    nested = {};
+    for col in df_Addresses.columns:
+        if('Addresses_' in col ):
+            nested.update({col.replace('Addresses_',''): X[col]})
+    return nested
+# create Dictionary for the nested df (format required for the nesting)
+merged_df['ADDRESS'] = merged_df.apply(
+    lambda row: 
+        nestColumn(row)
+    ,
+    axis=1
+)
+for col in merged_df.columns:
+    if('Addresses_' in col ):
+        merged_df = merged_df.drop(columns = [col], axis= 1)
+
+merged_df = merged_df.drop(columns='ADDRESSID', axis = 1)
+
+merged_df.head(2)
+</code></pre>
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+<p>.dataframe tbody tr th {
+vertical-align: top;
+}</p>
+<p>.dataframe thead th {
+text-align: right;
+}
+</style></p>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>PARTNERID</th>
+      <th>PARTNERROLE</th>
+      <th>EMAILADDRESS</th>
+      <th>PHONENUMBER</th>
+      <th>FAXNUMBER</th>
+      <th>WEBADDRESS</th>
+      <th>COMPANYNAME</th>
+      <th>LEGALFORM</th>
+      <th>CREATEDBY</th>
+      <th>CREATEDAT</th>
+      <th>CHANGEDBY</th>
+      <th>CHANGEDAT</th>
+      <th>CURRENCY</th>
+      <th>ADDRESS</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>100000000</td>
+      <td>2</td>
+      <td>maria.brown@all4bikes.com</td>
+      <td>622734567</td>
+      <td>NaN</td>
+      <td>http://www.all4bikes.com</td>
+      <td>All For Bikes</td>
+      <td>Inc.</td>
+      <td>10</td>
+      <td>20181003</td>
+      <td>10</td>
+      <td>20181003</td>
+      <td>USD</td>
+      <td>{'ADDRESSID': 1000000034, 'CITY': 'West Nyack'...</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>100000001</td>
+      <td>2</td>
+      <td>bob.buyer@amazebikes.com</td>
+      <td>3088530</td>
+      <td>NaN</td>
+      <td>http://www.amazebikes.com</td>
+      <td>Amaze Bikes Inc</td>
+      <td>Inc.</td>
+      <td>13</td>
+      <td>20181003</td>
+      <td>13</td>
+      <td>20181003</td>
+      <td>USD</td>
+      <td>{'ADDRESSID': 1000000035, 'CITY': 'Fair Oaks',...</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+<pre><code class="language-python">
+# Paths to the .metadata files
+metadata_pathbp = 'Data/BusinessPartners.metadata'
+metadata_patha = 'Data/Addresses.metadata'
+
+# Read the metadata
+metadatabp = pyarpq.read_metadata(metadata_pathbp)
+metadataa = pyarpq.read_metadata(metadata_patha)
+
+# Extract the schemas from the metadata
+schemaso = metadatabp.schema.to_arrow_schema()
+schemasoI = metadataa.schema.to_arrow_schema()
+
+new_fields =[ pyar.field('ADDRESS',pyar.struct(list(schemasoI))) ]
+# Combine existing fields with new fields
+myschema_businessPartners = pyar.schema(list(schemaso) + new_fields)
+# removing the column from the meta data too.
+index = pyar.Schema.get_field_index(myschema_businessPartners, 'ADDRESSID')
+myschema_businessPartners = pyar.Schema.remove(myschema_businessPartners, index)
+print(f&quot;Updated Schema \n ----------------------------------------------------------------- \n{myschema_businessPartners}&quot;)
+
+</code></pre>
+<p>Updated Schema
+-----------------------------------------------------------------
+PARTNERID: int64
+PARTNERROLE: int64
+EMAILADDRESS: string
+PHONENUMBER: int64
+FAXNUMBER: string
+WEBADDRESS: string
+COMPANYNAME: string
+LEGALFORM: string
+CREATEDBY: int64
+CREATEDAT: int64
+CHANGEDBY: int64
+CHANGEDAT: int64
+CURRENCY: string
+ADDRESS: struct&lt;ADDRESSID: int64, CITY: string, POSTALCODE: string, STREET: string, BUILDING: int64, COUNTRY: string, REGION: string, ADDRESSTYPE: int64, VALIDITY_STARTDATE: int64, VALIDITY_ENDDATE: int64, LATITUDE: double, LONGITUDE: double&gt;
+child 0, ADDRESSID: int64
+child 1, CITY: string
+child 2, POSTALCODE: string
+child 3, STREET: string
+child 4, BUILDING: int64
+child 5, COUNTRY: string
+child 6, REGION: string
+child 7, ADDRESSTYPE: int64
+child 8, VALIDITY_STARTDATE: int64
+child 9, VALIDITY_ENDDATE: int64
+child 10, LATITUDE: double
+child 11, LONGITUDE: double</p>
+<pre><code class="language-python">table_BusinessPartners= pyar.Table.from_pandas(merged_df, myschema_businessPartners )
+pyarpq.write_table(
+    table_BusinessPartners,
+    'Data/BusinessPartners.parquet'
+)
+pyarpq.write_metadata(myschema_businessPartners,'Data/BusinessPartners.metadata')
+</code></pre>
+<h1>## Best Practice 5 Schema Evolution</h1>
+<p>Plan for Changes: Design your schema to be flexible for future changes. Parquet supports schema evolution, allowing you to add or modify columns without breaking existing queries.
+Backward and Forward Compatibility: Ensure that changes to the schema maintain compatibility with existing data and applications.</p>
+<p>Schema evolution in Parquet refers to the capability of the Parquet file format to handle changes in the schema (structure) of the data over time without breaking compatibility with older data. This feature allows you to modify the schema, such as adding new columns or changing data types, while still being able to read and write data using the updated schema.</p>
+<p>Key Aspects of Schema Evolution in Parquet
+Adding Columns: You can add new columns to the schema. When reading data, the new columns will have null or default values for the old data that does not contain these columns.</p>
+<p>Removing Columns: You can remove columns from the schema. When reading older data, the removed columns will be ignored.</p>
+<p>Changing Data Types: Parquet supports certain types of data type changes (e.g., widening types like int to long). However, not all type changes are supported, and some may require more careful handling or data migration.</p>
+<p>Reordering Columns: Parquet does not require columns to be in a specific order, so reordering columns in the schema does not affect data compatibility.</p>
+<p>Benefits of Schema Evolution
+Flexibility: Allows the schema to evolve as the data requirements change over time without needing to rewrite all the historical data.
+Backward Compatibility: Ensures that older data can still be read with new schema versions.
+Forward Compatibility: Ensures that new data written with an updated schema can still be read by systems expecting the old schema.</p>
+<pre><code class="language-python">schema_ProductCategories = pyarpq.read_metadata('Data/ProductCategories.metadata').schema.to_arrow_schema()
+print(f&quot;Schema for ProductCategories:\n{schema_ProductCategories}&quot;)
+df_ProductCategories = pd.read_parquet('Data/ProductCategories.parquet') 
+df_ProductCategories
+</code></pre>
+<p>Schema for ProductCategories:
+PRODCATEGORYID: string
+CREATEDBY: int64
+CREATEDAT: int64</p>
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+<p>.dataframe tbody tr th {
+vertical-align: top;
+}</p>
+<p>.dataframe thead th {
+text-align: right;
+}
+</style></p>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>PRODCATEGORYID</th>
+      <th>CREATEDBY</th>
+      <th>CREATEDAT</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>RO</td>
+      <td>12</td>
+      <td>20181003</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>BX</td>
+      <td>4</td>
+      <td>20181003</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>CC</td>
+      <td>7</td>
+      <td>20181003</td>
+    </tr>
+    <tr>
+      <th>3</th>
+      <td>MB</td>
+      <td>11</td>
+      <td>20181003</td>
+    </tr>
+    <tr>
+      <th>4</th>
+      <td>RC</td>
+      <td>9</td>
+      <td>20181003</td>
+    </tr>
+    <tr>
+      <th>5</th>
+      <td>DB</td>
+      <td>8</td>
+      <td>20181003</td>
+    </tr>
+    <tr>
+      <th>6</th>
+      <td>EB</td>
+      <td>11</td>
+      <td>20181003</td>
+    </tr>
+    <tr>
+      <th>7</th>
+      <td>CB</td>
+      <td>10</td>
+      <td>20181003</td>
+    </tr>
+    <tr>
+      <th>8</th>
+      <td>HB</td>
+      <td>6</td>
+      <td>20181003</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+<pre><code class="language-python"># Updated DataFrame with new column 'PRODUCTMARKET'
+df_updated = pd.DataFrame({
+    'PRODCATEGORYID': ['BO', 'GA'],
+    'CREATEDBY': [2, 3],
+    'CREATEDAT': [20191003, 20191003],
+    'PRODUCTMARKET': ['B2B', 'B2C'],
+})
+
+new_fields =[ pyar.field('PRODUCTMARKET',pyar.string()) ]
+# Combine existing fields with new fields
+schema_ProductCategories = pyar.schema(list(schema_ProductCategories) + new_fields)
+
+# Convert to PyArrow Table and write to Parquet with updated schema
+tableUpdated = pyar.Table.from_pandas(df_updated, schema_ProductCategories)
+# Read the original Parquet file
+original_table = pyarpq.read_table('Data/ProductCategories.parquet')
+# Concatenate the original and updated tables
+
+combined_table = pyar.concat_tables([original_table, tableUpdated],  promote_options=&quot;default&quot;)
+pyarpq.write_table(combined_table, 'Data/ProductCategories.parquet')
+
+</code></pre>
+<pre><code class="language-python">df_ProductCategories = pd.read_parquet('Data/ProductCategories.parquet') 
+df_ProductCategories
+</code></pre>
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+<p>.dataframe tbody tr th {
+vertical-align: top;
+}</p>
+<p>.dataframe thead th {
+text-align: right;
+}
+</style></p>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>PRODCATEGORYID</th>
+      <th>CREATEDBY</th>
+      <th>CREATEDAT</th>
+      <th>PRODUCTMARKET</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>RO</td>
+      <td>12</td>
+      <td>20181003</td>
+      <td>None</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>BX</td>
+      <td>4</td>
+      <td>20181003</td>
+      <td>None</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>CC</td>
+      <td>7</td>
+      <td>20181003</td>
+      <td>None</td>
+    </tr>
+    <tr>
+      <th>3</th>
+      <td>MB</td>
+      <td>11</td>
+      <td>20181003</td>
+      <td>None</td>
+    </tr>
+    <tr>
+      <th>4</th>
+      <td>RC</td>
+      <td>9</td>
+      <td>20181003</td>
+      <td>None</td>
+    </tr>
+    <tr>
+      <th>5</th>
+      <td>DB</td>
+      <td>8</td>
+      <td>20181003</td>
+      <td>None</td>
+    </tr>
+    <tr>
+      <th>6</th>
+      <td>EB</td>
+      <td>11</td>
+      <td>20181003</td>
+      <td>None</td>
+    </tr>
+    <tr>
+      <th>7</th>
+      <td>CB</td>
+      <td>10</td>
+      <td>20181003</td>
+      <td>None</td>
+    </tr>
+    <tr>
+      <th>8</th>
+      <td>HB</td>
+      <td>6</td>
+      <td>20181003</td>
+      <td>None</td>
+    </tr>
+    <tr>
+      <th>9</th>
+      <td>BO</td>
+      <td>2</td>
+      <td>20191003</td>
+      <td>B2B</td>
+    </tr>
+    <tr>
+      <th>10</th>
+      <td>GA</td>
+      <td>3</td>
+      <td>20191003</td>
+      <td>B2C</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

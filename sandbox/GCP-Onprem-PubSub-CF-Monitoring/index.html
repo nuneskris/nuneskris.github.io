@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Building Reliability in On-prem Data Upload Jobs Through Log Monitoring — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" aria-current="page">Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/sandbox/">Sandbox</a></p>
+    <h1>Building Reliability in On-prem Data Upload Jobs Through Log Monitoring</h1>
+    <p class="article-meta">
+      <span>GCP</span>
+      <span>Monitoring</span>
+      <time datetime="2024">June 3, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <img width="612" alt="image" src="https://github.com/user-attachments/assets/72c6f1fa-7ec7-4fac-95c4-ad12c1892c59">
+<p>Pub/Sub does not natively log message data access events. Instead, it logs administrative actions and performance metrics.
+For monitoring the actual message flow (such as ensuring that messages are being published and processed), you’ll need to implement a logging mechanism that writes to Cloud Logging whenever a message is published or processed.
+We will use Cloud Funcion which is triggered by the Pub/Sub message is received and it will be used to log messages. We can expand this Cloud Function to customize messaging for multiple scenarios.</p>
+<blockquote>
+<p>We typically know how to handle job failures messages by using exception handling. However, we can expect on-prem uplaod job success or failure only if the job was initited.</p>
+</blockquote>
+<p>We would need to be able to register whether or not a job was initiated.
+In this scenario we would want to know that the on-prem job was initiated successfully. If we do not receive a job initaited message, it means that the Job scheduler failed and we would need to fix the problem.</p>
+<h1>Objectives</h1>
+<ol>
+<li>Cloud Function to log the message using Cloud Logging</li>
+<li>Deploy Cloud Function to be triggered by Pub/Sub when the a message is received</li>
+<li>Use Cloud Monitoring to create a Metric and Policy to monitor for a message arrival.</li>
+<li>A Cloud Alert would need to send a email notificaiton when a message does not arrive within a timeframe.</li>
+<li>Workflow Process to create an incident and close the incident when the condition is resolved.</li>
+</ol>
+<h1>1. Cloud Function to log the message using Cloud Logging</h1>
+<pre><code class="language-python">import base64
+import google.cloud.logging
+from cloudevents.http import CloudEvent
+import functions_framework
+
+# Triggered from a message on a Cloud Pub/Sub topic.
+@functions_framework.cloud_event
+def subscribe(cloud_event: CloudEvent) -&gt; None:
+    # Create a Cloud Logging Client
+    client = google.cloud.logging.Client()
+    client.setup_logging()
+    # Create a Logger
+    logger = client.logger(&quot;cronjob_erp_salesorderitems_pubsub_logger&quot;)
+    # Create a Log Message
+    message = base64.b64decode(cloud_event.data[&quot;message&quot;][&quot;data&quot;]).decode()
+    # Log the message
+    logger.log_text(message)
+</code></pre>
+<p>This Cloud Function requires 2 libraries which we would need to configure in a <em><strong>requirements.txt</strong></em></p>
+<pre><code class="language-console">google-cloud-logging
+pytest==8.2.0
+</code></pre>
+<h1>2. Deploy Cloud Function to be triggered by Pub/Sub</h1>
+<pre><code class="language-console">gcloud functions deploy python-onprem-logreader-pubsub-function \
+--gen2 \
+--runtime=python312 \
+--region=us-west1 \
+--source=. \
+--entry-point=subscribe \
+--trigger-topic=topic-play-kfnstudy-trigger-cloudFunction
+</code></pre>
+<h2>Running a test on Cloud Function by publishing a message to pub-sub</h2>
+<p>We are running a client from the <a href="https://nuneskris.github.io/sandbox/GCloudSDK-Storage-PubSub">demo</a> where we used a cron job to schedule a gcloud python client to copy files to Google storage and sent a notification to Pub/Sub that the client was triggered.</p>
+<p>Message published from client:</p>
+<pre><code class="language-console">    INFO: 20240804165246:durable-pipe-431319-g7:Scheduled Job Initated; Ingest ERP Data - SalesOrderItems;20240804165246 Published message ID: 11920180892590542
+</code></pre>
+<p>Pub/Sub Subscription</p>
+<p><img src="https://github.com/user-attachments/assets/82a2d563-2f09-4b11-a8d5-5bd087486019" alt="image"></p>
+<h1>3. Cloud Monitoring to create a Metric and Policy</h1>
+<p>We can confirm that the message was logged by Cloud Logging by Google Cloud Monitoring</p>
+<p><img src="https://github.com/user-attachments/assets/61837e38-1d93-441f-9ee9-8382fd195d0e" alt="image"></p>
+<h2>Create a metric</h2>
+<pre><code class="language-json">resource.type=&quot;cloud_function&quot;
+resource.labels.function_name=&quot;python-onprem-logreader-pubsub-function&quot;
+resource.labels.project_id=&quot;durable-pipe-431319-g7&quot;
+resource.labels.region=&quot;us-west1&quot;
+logName=&quot;projects/durable-pipe-431319-g7/logs/cronjob_erp_salesorderitems_pubsub_logger&quot;
+textPayload:&quot;Scheduled Job Initated; Ingest ERP Data - SalesOrderItems&quot;
+</code></pre>
+<p><img src="https://github.com/user-attachments/assets/c0b01e52-7282-42a4-b42c-f5d89ed33d06" alt="image"></p>
+<p><img src="https://github.com/user-attachments/assets/5e6a9849-ae17-4427-a607-2361d9a0f446" alt="image"></p>
+<h2>Creating a policy on the metric</h2>
+<p><img src="https://github.com/user-attachments/assets/f29699f1-090e-40cf-bf9f-8aa5d04470fb" alt="image"></p>
+<p>We also configure a alert to be triggered based on a metric absence. If there is no alert we will trigger a notification</p>
+<p><img src="https://github.com/user-attachments/assets/fe97c255-52e7-4249-91b5-682a645a8609" alt="image"></p>
+<p>I defined a notification channnel based on sending an email.</p>
+<p><img src="https://github.com/user-attachments/assets/30309718-725b-4012-b764-0d92e024b2c7" alt="image"></p>
+<h1>4. Alert and Notification</h1>
+<p>There was no alert in 5 mins and an alert was crated</p>
+<p><img src="https://github.com/user-attachments/assets/4d45902d-7a76-4dda-af4f-0dc03a7548be" alt="image"></p>
+<p>An email was also triggered</p>
+<p><img src="https://github.com/user-attachments/assets/b57da63a-20c9-4ad9-bccb-039f640784aa" alt="image"></p>
+<h1>5. Workflow Process to create an incident and close the incident</h1>
+<p><img src="https://github.com/user-attachments/assets/48431e87-2e92-4e3d-8eed-329074fe2f5a" alt="image"></p>
+<h3>The incident can be acknowledged.</h3>
+<p><img src="https://github.com/user-attachments/assets/e1fa3b42-e23a-479c-9274-1fd3abd8ce9c" alt="image"></p>
+<h3>The incident only be resolved when the condition is met. A pubsub message is required to close the message.</h3>
+<p><img src="https://github.com/user-attachments/assets/86dbbe4a-3a15-48ad-b9a4-7139c72d9295" alt="image"></p>
+<h3>Publishing a message and closing the incindent.</h3>
+<p><img src="https://github.com/user-attachments/assets/c0575e09-58cb-47ae-b438-2afc296a5f45" alt="image"></p>
+<p><img src="https://github.com/user-attachments/assets/2c667c05-ecd8-4ec9-99f7-c271826454f8" alt="image"></p>
+<p>We are able to close the incident once we receive a message.</p>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

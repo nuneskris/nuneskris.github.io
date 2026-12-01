@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Collect: Pre-ingest vs Post-ingest Processing — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" aria-current="page">Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/architecture/">Architecture</a></p>
+    <h1>Collect: Pre-ingest vs Post-ingest Processing</h1>
+    <p class="article-meta">
+      <span>Processing</span>
+      
+      <time datetime="2024">May 1, 2024</time>
+    </p>
+    <p class="page-lead">I do not tend to draw hard lines between applying processing logic directly on the source system before extracting the data or performing transformations post-ingestion in an analytics platform. Both approaches are valid, depending on factors such as data volume, complexity, real-time requirements, and system architecture. However, most modern data scale needs require processing to be done post-ingestion.</p>
+  </header>
+  <div class="prose">
+    <p>I do not tend to draw hard lines between applying processing logic directly on the source system before extracting the data or performing transformations post-ingestion in an analytics platform. Both approaches are valid, depending on factors such as data volume, complexity, real-time requirements, and system architecture. However, most modern data scale needs require processing to be done post-ingestion.</p>
+<h1>Pre-ingest processing</h1>
+<p>Pre-ingestion transformation should be done only when these transformations are light and do not impact the source systems. Intensive transformations can put a strain on the source system, potentially affecting its primary operations. Complex business logic might be harder to manage directly on the source database, especially if multiple joins and aggregations are required. Once the data is transformed and ingested, it’s more difficult to change the logic or perform different analyses without re-extracting the data.</p>
+<p>I typically encourage this approach when:</p>
+<ul>
+<li>Golden Rule of Thumb: When dealing with small to moderate data volumes where the source system can handle the load without significant performance degradation.</li>
+<li>Complex Transaction Handling: The number of tables can get bloated, especially with many lookup (reference) tables. Additionally, I’ve seen source tables hyper-normalize data to handle complex transactions. If the grain of these transactions complicates ETL pipelines, both in understanding them or processing them, it’s best to apply transformation before extraction. This is especially true when the source application team is best suited to handle the processing logic. This ensures data consistency by applying transformations and business logic once at the source, avoiding discrepancies that might arise from multiple transformations downstream.</li>
+<li>Urgent Use Cases: When data needs to get to reporting systems quickly for urgent use cases. These are typically throwaway work, but if the effort is small and we need to get data in front of analysts quickly, this approach can be allowed.</li>
+</ul>
+<h1>Post-ingest processing</h1>
+<p>Minimizing load on the source system by extracting raw data ensures it can focus on its primary operations. We need to allow analysts to apply different transformation logics and experiment with data without impacting the source system or requiring re-extraction. Modern analytics platforms are user-friendly and optimized for varied data processing and can handle complex transformations efficiently. In most cases, this is the preferred way to process data.</p>
+<h3>Collect is only to collect</h3>
+<blockquote>
+<p><em><strong>Case Study</strong></em>: An organization’s source applications team had more influence and secured a collection budget. They set up a team to extract data from the source system and convinced the business that they would provide near-ready data for analytics. The team developed complex extraction queries that required specialized skills tied to the source application. Five years later, when enhancements were needed, they couldn’t find skilled resources within the budget to build upon the existing extraction scripts. I was called in to develop the components within budget and time. I quickly realized the effort required to continue with the current design. I utilized a single mid-experienced SQL developer and two experienced cloud analytics developers to completely migrate the entire solution. We simplified the extraction process in the source application and handled all the transformations in the analytics platform. We were able to deliver this within budget and ahead of schedule by 10%. This approach also reduced the effort needed for future enhancements by 70%.</p>
+</blockquote>
+<h1>Understand the Source Data</h1>
+<p>Teams that work with the source applications know the source data best. Every hop data takes away from the source, the knowledge of the source data degrades. In my opinion, most delays in development teams occur because they struggle with the source model. They have decent clarity on the target models but require constant support from source application data SMEs, which creates bottlenecks and rework.</p>
+<blockquote>
+<p><em><strong>Case Study</strong></em>: The best option is to include a member from the source team within the ETL team. This happened only once in my experience, but the resource was able to incredibly improve communication efficiencies and query resolution, fast-tracking the development effort. The resource may not have known ETL and cloud data engineering, but they knew the source data model and the data intimately.</p>
+</blockquote>
+<h1>Documentation is key here</h1>
+<p>We would need to leverage what is existing and build with new know uncovered. Discussions between the source application/data team and the ETL happen on email and informal discussions. Formally record these discussions before they are lost.</p>
+<h1>Some SQL Best Practices Applicable for Collect</h1>
+<ol>
+<li>Extract data which is needed. This help in not having to deal with columns and tables which are would not be consumed downstream.</li>
+<li>Reduce Joins unless we want to avoid techical columns references.</li>
+<li>Write Modular Queries: Writing modular queries for data extraction involves breaking down complex queries into smaller, reusable components. This approach enhances readability, maintainability, and reusability of SQL code. Use CTE, views, stored procedures to create modular queries.</li>
+<li>Optimize Query Performance by leveraging existing indexes. Create new indexes if necessary to improve performance. Use appropriate join types and ensure joins are based on indexed columns. Apply filters early in the query to limit the dataset size using the WHERE clause.</li>
+<li>Explicitly specify the columns you need rather than using SELECT * to reduce the amount of data transferred and processed.</li>
+<li>Minimize the number of joins and avoid complex joins where possible.</li>
+</ol>
+<h1>Develop to Handle Errors:</h1>
+<ol>
+<li>Always develop to handle errors with detialed logging.</li>
+<li>Requirements need to detailed for every type of possible error, with test cases.</li>
+<li>Implement robust error handling to capture and manage extraction errors. Ensure the process can recover gracefully and test these scenarios.</li>
+<li>Log extraction activities, including timestamps, row counts, and any errors encountered. This helps with monitoring and debugging.</li>
+<li>Continously compare extracted data against source data to ensure accuracy and completeness.</li>
+</ol>
+<h1><a href="https://nuneskris.github.io/architecture/Collect-Data-Extraction-Compress">Compresss data</a></h1>
+<p>Compressing data during ETL ingestion into the cloud offers several benefits, primarily related to performance, cost, and efficiency.</p>
+<h1><a href="https://nuneskris.github.io/architecture/Collect-Data-Extraction-Batch">Batch Transfer Data</a></h1>
+<p>The most common scenario we would encouter is to move data in batches. We need to extract data from source applications using simple queries for each table, outputting the results into flat files.</p>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

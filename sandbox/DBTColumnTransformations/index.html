@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data Processing with DBT and Snowflake — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" aria-current="page">Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/sandbox/">Sandbox</a></p>
+    <h1>Data Processing with DBT and Snowflake</h1>
+    <p class="article-meta">
+      <span>Snowflake</span>
+      <span>Data Warehouse</span>
+      <time datetime="2024">June 1, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <img width="354" alt="image" src="/images/teachings/snowflake/DBTCleanse.png"> 
+<p>I will be Using DBT to run some tranformations on Snowflake. I will be using the ERP data which I have used in multiple demos.
+Data was loaded into Snowflake stages from this <a href="https://nuneskris.github.io/sandbox/Snowflake-S3-Integration">demo</a>.</p>
+<h1>Installation notes</h1>
+<ol>
+<li>The below is what I always use to setup DBT Cloud on Snowflake</li>
+</ol>
+<ul>
+<li>The main configuration is the default schema: ERP_SCHEMA
+<a href="https://docs.getdbt.com/guides/snowflake?step=4">https://docs.getdbt.com/guides/snowflake?step=4</a></li>
+</ul>
+<ol start="2">
+<li>Configure DBT on Github if needed.</li>
+</ol>
+<h1>Hello DBT</h1>
+<p>We will staging data from the src by performing column transformtions on the Employee table This is the inputdata</p>
+<img width="300" alt="image" src="/images/teachings/snowflake/SnowflakeFirstLoad.png">
+<h2>Using the default package.</h2>
+<p>The first run will have only one model which will be a src extraction.</p>
+<img width="300" alt="image" src="/images/teachings/snowflake/folderDBT.png">
+<h2>Using a simple dbt_project.yml</h2>
+<ul>
+<li>name: ‘dbterp’ : Name of the project</li>
+<li>+materialized: view : I am setting this as view so that I am able to look at the outcomes in snowflake.</li>
+</ul>
+<pre><code>name: 'dbterp'
+version: '1.0.0'
+config-version: 2
+
+# This setting configures which &quot;profile&quot; dbt uses for this project.
+profile: 'dbterp'
+
+# These configurations specify where dbt should look for different types of files.
+# The `model-paths` config, for example, states that models in this project can be
+# found in the &quot;models/&quot; directory. You probably won't need to change these!
+model-paths: [&quot;models&quot;]
+analysis-paths: [&quot;analyses&quot;]
+test-paths: [&quot;tests&quot;]
+seed-paths: [&quot;seeds&quot;]
+macro-paths: [&quot;macros&quot;]
+snapshot-paths: [&quot;snapshots&quot;]
+asset-paths: [&quot;assets&quot;]
+
+target-path: &quot;target&quot;  # directory which will store compiled SQL files
+clean-targets:         # directories to be removed by `dbt clean`
+  - &quot;target&quot;
+  - &quot;dbt_packages&quot;
+
+
+# Configuring models
+# Full documentation: https://docs.getdbt.com/docs/configuring-models
+
+# In this example config, we tell dbt to build all models in the example/ directory
+# as tables. These settings can be overridden in the individual model files
+# using the `` macro.
+models:
+  dbterp:
+    +materialized: view
+    dim:
+      +materialized: ephemeral
+    src:
+      +materialized: view
+    fct:
+      +materialized: table
+</code></pre>
+<h2>First Model</h2>
+<p>The First Model which sources and creates the first staging layer which focuses on Column Transformation</p>
+<ul>
+<li>Renaming Columns: LOGINNAME as USERNAME</li>
+<li>Handling Missing Values: Names. coalesce: Replace null values with a specified value (empty string in this case) to prevent nulls from affecting concatenation.</li>
+<li>Column Merging: merging names into a single column</li>
+<li>Column Data Type Conversion: casting interger date types into a date</li>
+</ul>
+<h4>Cleaning up Addresses</h4>
+<ul>
+<li>Column Filtering: STREET BUILDING</li>
+<li>Conditional Transformations: ADDRESSTYPE</li>
+<li>String Transformations: CITY
+<img src='/images/teachings/snowflake/FirstDBTMacro.png'>
+I have additionally used macros for the column transformation: A dbt macro is a reusable piece of code written in Jinja, a templating language. Macros help automate repetitive tasks, making your dbt project more efficient and maintainable. You can think of a macro as a function that you can call with specific arguments to perform a task or generate code dynamically.</li>
+</ul>
+<img src='/images/teachings/snowflake/firstdbtmodel.png'>
+## First Run
+A view is created in Snowflake when we run the above model.
+<img src='/images/teachings/snowflake/FirstDBTRun.png'>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

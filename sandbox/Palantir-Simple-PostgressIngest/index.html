@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Palantir Simple Injest from Postgress — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" aria-current="page">Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/sandbox/">Sandbox</a></p>
+    <h1>Palantir Simple Injest from Postgress</h1>
+    <p class="article-meta">
+      <span>Palantir</span>
+      <span>Palantir</span>
+      <time datetime="2026">June 7, 2026</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <h1>Some intitial thoughts</h1>
+<ul>
+<li>We will Use Python (Lightweight) for most ingestion use cases. It’s simpler, faster to start up (no Spark overhead), and handles the vast majority of table sizes. This is what we will be building now with @external_systems + psycopg2.</li>
+<li>Use will PySpark only when you need Spark’s distributed JDBC reader to parallelize reads across partitions for very large tables. Spark can split a single table read into multiple parallel queries using a partition column: We will try an demonstrate how we would achieve this in a later use case</li>
+</ul>
+<p>We developed how to create a data connection</p>
+<h2>Code Repository</h2>
+<p>Code Repository in Foundry</p>
+<ul>
+<li>
+<p>A Code Repository is a Git-backed project that contains the logic for data transformations, functions, models, or applications. It’s the fundamental unit where all “code” lives in Foundry.</p>
+</li>
+<li>
+<p>What It Contains</p>
+</li>
+</ul>
+<pre><code>code-repository/
+├── transforms-python/
+│   ├── conda_recipe/
+│   │   └── meta.yaml              ← Dependencies (packages)
+│   └── src/
+│       ├── myproject/
+│       │   ├── pipeline.py         ← Registers transforms for discovery
+│       │   └── datasets/
+│       │       └── my_transform.py ← Your transform logic
+│       ├── setup.py                ← Entry point declaration
+│       └── test/                   ← Unit tests
+├── build.gradle                    ← Build configuration
+└── ci.yml                          ← CI pipeline definition
+</code></pre>
+<p><img src="images/palantir/image-simpleingest1.png" alt="alt text"></p>
+<p><img src="images/palantir/image-simpleingest2.png" alt="alt text"></p>
+<p>Give at a name and a folder where it needs to reside. Use the option to open via VSCode and now we are ready to go. They provide an option to use a template.</p>
+<p><img src="images/palantir/image-simpleingest3.png" alt="alt text"></p>
+<p>Since I am starting out, using the template option.</p>
+<p><img src="image-4.png" alt="alt text"></p>
+<p>Before we get into design, there is something which did escape me and create some confusion is below</p>
+<h3>Registration and Runtime Layer</h3>
+<pre><code>┌─────────────────────────────────────────────────┐
+│  REGISTRATION LAYER (static, fixed at check-in) │
+│  → Input(), Output(), Source()                   │
+├─────────────────────────────────────────────────┤
+│  RUNTIME LAYER (configurable per build)          │
+│  → StringParam(), IntegerParam(), BooleanParam() │
+└─────────────────────────────────────────────────┘
+</code></pre>
+<h4>1. Output() — Where data goes</h4>
+<p>What it is: Declares the dataset that your transform will write to.</p>
+<p>How to use it:</p>
+<pre><code class="language-python">output = Output(&quot;/my-project/data/clean-customers&quot;)
+</code></pre>
+<p>Limitations:</p>
+<ul>
+<li>Must be a fixed path or RID — cannot be dynamic</li>
+<li>One transform can have multiple outputs, but each must be declared explicitly</li>
+<li>The path is resolved when the code is registered (checked in), not at build time</li>
+</ul>
+<h4>2. Input() — Where data comes from</h4>
+<p>What it is: Declares a Foundry dataset that your transform reads as input.</p>
+<p>How to use it:</p>
+<pre><code class="language-python">db_config = Input(&quot;ri.foundry.main.dataset.ec675cfe-c4ac-4b43-b238-2528be816ce3&quot;)
+# or
+raw_data = Input(&quot;/my-project/data/raw-customers&quot;)
+</code></pre>
+<p>Limitations:</p>
+<ul>
+<li>Must be a fixed path or RID — cannot be dynamic</li>
+<li>Foundry uses this to build the dependency graph (knows what to build first)</li>
+<li>Cannot read from a dataset that isn’t declared as an Input</li>
+</ul>
+<h4>3. Source() / @external_systems — Connection to the outside world</h4>
+<p>What it is: Declares a connection to an external system (database, API, cloud storage) configured in Data Connection.</p>
+<p>How to use it:</p>
+<pre><code class="language-python">@external_systems(postgresql_dc=Source(&quot;ri.magritte..source.312ffc80-xxxx&quot;))
+</code></pre>
+<p>Limitations:</p>
+<ul>
+<li>Must be a fixed source RID — cannot be dynamic</li>
+<li>The source must already exist in Data Connection</li>
+<li>Security and network egress policies are tied to the source at registration</li>
+<li>You still need to write the query/fetch logic inside the function</li>
+</ul>
+<h4>4. StringParam(), IntegerParam(), BooleanParam() — Runtime configuration</h4>
+<p>What they are: Configurable values that can be changed per build without modifying code.
+How to use them:</p>
+<pre><code class="language-python">filter_column = StringParam(&quot;customer_name&quot;)   # default: &quot;customer_name&quot;
+min_records = IntegerParam(100)                 # default: 100
+include_nulls = BooleanParam(False)            # default: False
+</code></pre>
+<p>What they’re good for:</p>
+<ul>
+<li>Controlling filter logic, thresholds, feature flags</li>
+<li>Changing table names or queries sent to an external system</li>
+<li>Toggling behavior without a code change</li>
+</ul>
+<p>Limitations:</p>
+<ul>
+<li>Can only be used inside the transform function (runtime logic)</li>
+<li>Cannot be used to set Input(), Output(), or Source() paths</li>
+<li>Values are set at build time (via UI or schedule configuration)</li>
+<li>Types are limited to: String, Integer, Boolean</li>
+</ul>
+<h2>Design</h2>
+<p>Now lets get to the design</p>
+<p>I would like this to scale to mutiple tables and eventually multiple databases. First we will try multiple tables and then pivot</p>
+<pre><code>┌─────────────────────────────┐
+│  Data Connection Source      │  ← PASSWORD
+└─────────────────────────────┘
+
+┌─────────────────────────────┐
+│  Config Dataset (Foundry)    │  ← host, port, username, database (not in Git)
+└─────────────────────────────┘
+
+┌─────────────────────────────┐
+│  Code Repository (internal)  │  ← Only logic + table_config.json
+└─────────────────────────────┘
+</code></pre>
+<p>I chose to separate my PostgreSQL ingestion pipeline into three layers because I need to promote this to production, and I don’t want sensitive infrastructure details leaking into Git.</p>
+<h3>Why I’m using a Data Connection Source for credentials</h3>
+<p>I store my PostgreSQL username and password in Foundry’s Data Connection Source because it’s the platform’s built-in secret store. Foundry encrypts these values, controls who can access them, and provides audit logging. When my transform runs, it calls get_secret(“PASSWORD”) at runtime — the actual credential never appears in my code or Git history. If I rotate my database password, I update it once in the source and all my transforms pick it up automatically without a code change.</p>
+<blockquote>
+<blockquote>
+<p>Note: Since I am using my own code to connect, need to intall psycopg2. We mention this inside meta-yaml</p>
+</blockquote>
+</blockquote>
+<p><img src="image-6.png" alt="alt text"></p>
+<p>also to execute the testing in the vscode we need to install the same</p>
+<pre><code>maestro env conda install psycopg2
+</code></pre>
+<h3>Why I’m using a config dataset for connection details</h3>
+<p>I don’t want my database hostname, port, or database name in Git either. Even though these aren’t secrets in the traditional sense, they reveal my infrastructure — where my database lives, what cloud provider I use, what port it’s on. That’s information I’d rather not have in version control. By storing it in a Foundry dataset, I can:</p>
+<ul>
+<li>Control who sees it with dataset-level permissions</li>
+<li>Change it without a code commit (e.g., if my Supabase instance migrates)</li>
+<li>Have different config datasets per environment (dev, staging, prod) without branching my code</li>
+</ul>
+<p><img src="image-5.png" alt="alt text"></p>
+<h3>Why I’m using a JSON config file for table mappings</h3>
+<p>My table_config.json lists which PostgreSQL tables to ingest and where each one lands in Foundry. This IS something I want in Git because:</p>
+<ul>
+<li>It’s not sensitive — table names like public.customers don’t expose anything</li>
+<li>I want it reviewed in PRs when someone adds a new table</li>
+<li>I want Git history showing when and why a table was added or removed</li>
+<li>When I promote to production, the table mappings are part of my deployment — they should travel with the code</li>
+</ul>
+<h3>Why this works for production promotion</h3>
+<p>When I move from dev to prod, I:</p>
+<ul>
+<li>Don’t touch the code — the Python logic is environment-agnostic</li>
+<li>Create a new source in prod — with prod credentials, same get_secret() calls work</li>
+<li>Create a new config dataset in prod — with the prod hostname/port</li>
+<li>Deploy the same repo — only update the source RID and config dataset path</li>
+<li>Nothing is hardcoded. Nothing sensitive is in Git. Every piece of configuration is managed through Foundry’s governed, auditable services.</li>
+</ul>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Iceberg Setup with Spark ETL and Nessie Catalog - Part 2 — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" aria-current="page">Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/sandbox/">Sandbox</a></p>
+    <h1>Iceberg Setup with Spark ETL and Nessie Catalog - Part 2</h1>
+    <p class="article-meta">
+      <span>Iceberg, Spark</span>
+      <span>Lakehouse</span>
+      <time datetime="2024">January 1, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <img width="354" alt="image" src="/images/teachings/iceberg/Icebergdockerminio.png">
+<p>This is a continuation from the post which focused on <a href="https://nuneskris.github.io/sandbox/Table-Iceberg">Setup, Table Management and Schema Evolution of Iceberg</a></p>
+<p>The main reason for using Spark on Iceberg, is for it to provide ETL services on a table. This demo aims to perform the below</p>
+<ul>
+<li>Column Transformation: Data Types with the schema</li>
+<li>Column Transformation: Splitting a Column</li>
+<li>Column Transformation: Changing the column order.</li>
+<li>Table Transformation: Partion</li>
+<li>Table Management: Metadata</li>
+<li>Table Management: Time Travel</li>
+</ul>
+<h1>Tranformation</h1>
+<p>Iceberg enforces schema consistency, and modifying columns directly can cause conflicts.</p>
+<h2>1. Changing the column type. from int (yyyymmdd) to date. (Change Table Name, Drop a table</h2>
+<p>This was a bit tricky.</p>
+<pre><code class="language-python">from pyspark.sql.functions import col, to_date
+df = spark.table(&quot;icebergmanagedplay.SalesOrderItems&quot;)
+
+# Transform the DELIVERYDATE column to date format
+transformed_df = df.withColumn(&quot;DELIVERYDATE&quot;, to_date(col(&quot;DELIVERYDATE&quot;).cast(StringType()), &quot;yyyyMMdd&quot;))
+
+# Create a new table with the desired schema
+transformed_df.writeTo(&quot;icebergmanagedplay.SalesOrderItems_temp&quot;).create()
+
+# Optionally, rename the new table to the original table name.
+spark.sql(&quot;ALTER TABLE SalesOrderItems RENAME TO my_table_old&quot;)
+
+spark.sql(&quot;ALTER TABLE icebergmanagedplay.SalesOrderItems_temp RENAME to SalesOrderItems&quot;)
+
+#Completely purge the table skipping trash. 
+spark.sql(&quot;DROP TABLE icebergmanagedplay.my_table_old&quot;)
+
+spark.sql(&quot;DESCRIBE TABLE EXTENDED icebergmanagedplay.SalesOrderItems&quot;).show()
+</code></pre>
+<img width="325" alt="image" src="https://github.com/user-attachments/assets/8c780f7a-8e12-4dae-a4a4-cee756247de7">
+<p><img src="https://github.com/user-attachments/assets/7c097bac-ee8a-4cef-9daa-228ba9d4f690" alt="image"></p>
+<h2>2. Column Transformation: Splitting a Column</h2>
+<p>To split a column with values separated by a dash (-) into two new columns and remove the old column using PySpark, you can follow these steps:</p>
+<ol>
+<li>Create a new table with the updated schema.</li>
+<li>Insert the transformed data into the new table.</li>
+<li>Optionally, rename the new table to the original table name.</li>
+</ol>
+<pre><code class="language-python">from pyspark.sql.functions import split, col
+# Load the Iceberg table
+df = spark.table(&quot;icebergmanagedplay.SalesOrderItems&quot;)
+
+# Split the column and create new columns
+split_col = split(df[&quot;PRODUCTID&quot;], &quot;-&quot;)
+transformed_df = df.withColumn(&quot;PRODCATEGORYID&quot;, split_col.getItem(0)) \
+                   .withColumn(&quot;PRODUCTITEMID&quot;, split_col.getItem(1)) \
+                   .drop(&quot;PRODUCTID&quot;)
+
+# Create a new table with the updated schema
+transformed_df.writeTo(&quot;icebergmanagedplay.SalesOrderItemsmy_table_new&quot;).create()
+
+# Optionally, rename the tables
+spark.sql(&quot;ALTER TABLE icebergmanagedplay.SalesOrderItems RENAME TO my_table_old&quot;)
+spark.sql(&quot;ALTER TABLE icebergmanagedplay.SalesOrderItemsmy_table_new RENAME TO SalesOrderItems&quot;)
+
+#Completely purge the table skipping trash. 
+spark.sql(&quot;DROP TABLE icebergmanagedplay.my_table_old&quot;)
+</code></pre>
+<img width="347" alt="image" src="https://github.com/user-attachments/assets/7d7a3de9-eb15-46af-95b9-c2e8a9f463da">
+<p><img src="https://github.com/user-attachments/assets/effa5423-0494-4480-827d-4d59c14c0070" alt="image"></p>
+<h3>Changing the column order.</h3>
+<p>The new columns were created at the end. we can change the position both of the new columns back to the position where the original column was.</p>
+<pre><code class="language-python"># Altering the column Order
+spark.sql(&quot;ALTER TABLE icebergmanagedplay.SalesOrderItems ALTER COLUMN PRODCATEGORYID AFTER SALESORDERITEM&quot;)
+spark.sql(&quot;ALTER TABLE icebergmanagedplay.SalesOrderItems ALTER COLUMN PRODUCTITEMID AFTER PRODCATEGORYID&quot;)
+df = spark.table(&quot;icebergmanagedplay.SalesOrderItems&quot;)
+df.show()
+</code></pre>
+<p><img src="https://github.com/user-attachments/assets/57174bcf-fa78-4ead-a367-1f22530ee074" alt="image"></p>
+<h1>Partion in Iceberg</h1>
+<p>Partitioning in Iceberg helps to organize and optimize the storage of data by splitting it into more manageable pieces, known as partitions. This enhances query performance by limiting the amount of data scanned. Unlike traditional partitioning, Iceberg uses hidden partitioning, where partition columns do not need to be included in the schema. Instead, partitioning is defined separately, which makes schema evolution easier.</p>
+<p>Partition evolution in Iceberg allows you to change the partitioning scheme of a table without rewriting the underlying data files. This feature is one of the key advantages of Iceberg over traditional partitioned tables, as it provides flexibility in how data is organized and queried over time.</p>
+<p>Key Points about Partition Evolution in Iceberg
+Non-intrusive: Partition evolution does not require rewriting the existing Parquet (or any other format) files.
+Metadata Management: Iceberg manages partitioning at the metadata level, meaning it keeps track of which files belong to which partitions without modifying the files themselves.
+Backward Compatibility: Old partitions remain readable even after partitioning changes, ensuring backward compatibility.
+How Partition Evolution Works
+When you change the partitioning scheme, Iceberg:</p>
+<p>Updates the table metadata to reflect the new partitioning.
+Writes new data using the new partitioning scheme.
+Continues to read old data with the old partitioning scheme seamlessly.</p>
+<pre><code class="language-python"># Partition table based on &quot;VendorID&quot; column
+logger.info(&quot;Partitioning table based on PRODCATEGORYID column...&quot;)
+spark.sql(&quot;ALTER TABLE icebergmanagedplay.SalesOrderItems ADD PARTITION FIELD PRODCATEGORYID&quot;)
+spark.sql(&quot;DESCRIBE TABLE EXTENDED icebergmanagedplay.SalesOrderItems&quot;).show()
+</code></pre>
+<p><img src="https://github.com/user-attachments/assets/c80b2fe5-14d7-4327-a26f-0913a9e24652" alt="image"></p>
+<p><img src="https://github.com/user-attachments/assets/d2d67206-8d2e-4410-85a7-f434e2a5dcd1" alt="image"></p>
+<pre><code class="language-python"># Query table row count
+count_df = spark.sql(&quot;SELECT COUNT(*) AS cnt FROM icebergmanagedplay.SalesOrderItems&quot;)
+total_rows_count = count_df.first().cnt
+logger.info(f&quot;Total Rows: {total_rows_count}&quot;)
+</code></pre>
+<p>MyIcebergSparkJob - INFO - Total Rows: 1930</p>
+<pre><code class="language-python">spark.sql(&quot;&quot;&quot;
+    INSERT INTO icebergmanagedplay.SalesOrderItems VALUES
+    (900000000,10,'MB','1034',NULL,'USD',2499,2186.625,312.375,'I',4,'EA',DATE'2018-03-11'),
+    (900000000,20,'CB','1161',NULL,'USD',399, 349.125,  49.875,'I',9,'EA',DATE'2018-03-11')
+&quot;&quot;&quot;)
+
+# Query table row count
+count_df = spark.sql(&quot;SELECT COUNT(*) AS cnt FROM icebergmanagedplay.SalesOrderItems&quot;)
+total_rows_count = count_df.first().cnt
+logger.info(f&quot;Total Rows: {total_rows_count}&quot;)
+</code></pre>
+<p>MyIcebergSparkJob - INFO - Total Rows after insert: 1932</p>
+<p><img src="https://github.com/user-attachments/assets/fc3f8a56-72f6-46be-84bb-134a0ea3149b" alt="image"></p>
+<h1>Table Metadata Management</h1>
+<p>After inserting records we now have 2 snaphots</p>
+<pre><code class="language-python"># Check the snapshots available
+logger.info(&quot;Checking snapshots...&quot;)
+snap_df = spark.sql(&quot;SELECT * FROM icebergmanagedplay.SalesOrderItems.snapshots&quot;)
+snap_df.show()
+</code></pre>
+<p><img src="https://github.com/user-attachments/assets/ee3c024c-c6a3-4664-81ae-8bee81428cf2" alt="image"></p>
+<p>Also there are multiple files are being generated.</p>
+<pre><code class="language-python">files_count_df = spark.sql(&quot;SELECT COUNT(*) AS cnt FROM icebergmanagedplay.SalesOrderItems.files&quot;)
+total_files_count = files_count_df.first().cnt
+logger.info(f&quot;Total Data Files Data: {total_files_count}&quot;)
+logger.info(&quot;Querying Files table...&quot;)
+files_count_df = spark.sql(&quot;SELECT * FROM icebergmanagedplay.SalesOrderItems.files&quot;)
+files_count_df.show()
+</code></pre>
+<img width="698" alt="image" src="https://github.com/user-attachments/assets/61c9082b-e65d-4b66-aa6f-e02e12c3a9c7">
+```python
+# Query history table
+logger.info("Querying History table...")
+hist_df = spark.sql("SELECT * FROM icebergmanagedplay.SalesOrderItems.history")
+hist_df.show()
+```
+![image](https://github.com/user-attachments/assets/96d184ef-f319-474c-88db-364e1b4c4dbc)
+<h1>Time Travel</h1>
+<p>Original table without row changes
+<img src="https://github.com/user-attachments/assets/b8de8c0e-9029-4262-bd13-842caff2743b" alt="image"></p>
+<p>Table Inserts</p>
+<pre><code class="language-python">spark.sql(&quot;&quot;&quot;
+    INSERT INTO icebergmanagedplay.SalesOrderItems VALUES
+    (900000000,10,'MB','1034',NULL,'USD',2499,2186.625,312.375,'I',4,'EA',DATE'2018-03-11'),
+    (900000000,20,'CB','1161',NULL,'USD',399, 349.125,  49.875,'I',9,'EA',DATE'2018-03-11')
+&quot;&quot;&quot;)
+</code></pre>
+<p><img src="https://github.com/user-attachments/assets/5ba2a6f0-25d3-45d5-91a3-29f394a41fe4" alt="image"></p>
+<pre><code class="language-python"># Check the snapshots available
+logger.info(&quot;Checking snapshots...&quot;)
+snap_df = spark.sql(&quot;SELECT * FROM icebergmanagedplay.SalesOrderItems.snapshots&quot;)
+snap_df.show()
+</code></pre>
+<p><img src="https://github.com/user-attachments/assets/f61eaf74-1a80-4486-8bd4-b593fd0d1bfa" alt="image"></p>
+<pre><code class="language-python">files_count_df = spark.sql(&quot;SELECT COUNT(*) AS cnt FROM icebergmanagedplay.SalesOrderItems.files&quot;)
+total_files_count = files_count_df.first().cnt
+logger.info(f&quot;Total Data Files Data: {total_files_count}&quot;)
+logger.info(&quot;Querying Files table...&quot;)
+files_count_df = spark.sql(&quot;SELECT * FROM icebergmanagedplay.SalesOrderItems.files&quot;)
+files_count_df.show()
+</code></pre>
+<p><img src="https://github.com/user-attachments/assets/52a6d470-1172-40a0-a93e-595da83d6cb4" alt="image"></p>
+<p><img src="https://github.com/user-attachments/assets/d67e9fdd-c462-428f-80ca-d63a1a754f75" alt="image"></p>
+<pre><code class="language-python"># Time travel to initial snapshot
+logger.info(&quot;Time Travel to initial snapshot...&quot;)
+snap_df = spark.sql(&quot;SELECT snapshot_id FROM icebergmanagedplay.SalesOrderItems.history LIMIT 1&quot;)
+# snapshot id can directly set as an longtype without doing this.
+spark.sql(f&quot;CALL icebergmanagedplay.system.rollback_to_snapshot('icebergmanagedplay.SalesOrderItems', {snap_df.first().snapshot_id})&quot;)
+# Query table row count
+count_df = spark.sql(&quot;SELECT COUNT(*) AS cnt FROM icebergmanagedplay.SalesOrderItems&quot;)
+total_rows_count = count_df.first().cnt
+logger.info(f&quot;Total Rows: {total_rows_count}&quot;)
+</code></pre>
+<p><img src="https://github.com/user-attachments/assets/fef07afa-e92d-4f76-b9d3-c8d6208f2cfd" alt="image"></p>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

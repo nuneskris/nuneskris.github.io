@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Collect Architecture — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" aria-current="page">Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/foundation/">Foundation</a></p>
+    <h1>Collect Architecture</h1>
+    <p class="article-meta">
+      <span>Data Management</span>
+      
+      
+    </p>
+    <p class="page-lead">Collect the data for analytics:</p>
+  </header>
+  <div class="prose">
+    <img src='/images/portfolio/CollectArchitecture.png'>
+<p>Source systems are typically designed for transaction processing and cannot curate, transform, or integrate data within themselves. We need to collect data from various sources, such as databases, applications, streams, or external sources, into a data platform for processing. This data is usually collected into cloud storage, which is partitioned into a separate layer of the larger data analytics architecture. This layer is what we call the raw layer and data is stored in it the original source system state.</p>
+<p>We will be explain Collect’s sub components in this page. I have gone into details of the subcomponents also. Click on individual links to know more.</p>
+<ul>
+<li><a href="https://nuneskris.github.io/architecture/CollectDataProfiling">Profile</a>: Understand the source data’s structure and consistency so we can design and plan the data for analytics processing.</li>
+<li><a href="https://nuneskris.github.io/architecture/Collect-Data-Capture">Capture</a>: Define, isolate and filter only the data which is required for analytics processing.</li>
+<li><a href="https://nuneskris.github.io/architecture/Collect-Process-Pre-ingest-vs-post-ingest">Extract</a>: Move the data from source system into the target system enviorment. (Usually On-prem/Cloud to Cloud).</li>
+<li><a href="https://nuneskris.github.io/architecture/Collect-ExtractLoad-Patterns">Load</a>: Loading the data into the analytics processing system incrementally.</li>
+</ul>
+<h1><a href="https://nuneskris.github.io/architecture/CollectDataProfiling">Data Profiling</a></h1>
+<p>We need to analyze the source data to understand its structure and consistency. I strongly believe, and frequently emphasize to the teams I lead, that data engineering does not deal with large problems but rather a large number of small problems related to data issues. The main objective of profiling data is to scope the size of the data engineering effort, which is a function of the complexity of the structure and inconsistencies of the data.</p>
+<blockquote>
+<p>Very often, we develop data engineering pipelines based on test data that does not reveal the true extent of the data quality problems we will encounter in production scenarios. This is why it is important to break down data engineering projects into smaller, end-to-end agile cycles where we test the pipelines with production data early, rather than face inevitable surprises from bad data.</p>
+</blockquote>
+<blockquote>
+<p>Invest in data profiling tools. I have seen organizations trying to write numerous queries to understand the data. Data engineering is about extracting and transforming data, not writing throwaway queries to understand it.</p>
+</blockquote>
+<p>I have template I have used to much success in multiple occasions in this <a href="https://nuneskris.github.io/architecture/CollectDataProfiling">page</a>.</p>
+<h1><a href="https://nuneskris.github.io/architecture/Collect-Data-Capture">Data Capture</a></h1>
+<p>Data residing in the source application needs to be captured for an initial load when moving into production, along with updates to the data (deletions, edits, and insertions) during each periodic transfer. These updates are referred to as change data capture, which is the most critical task in the collect component.</p>
+<p>However the complexity is in the capturing changes. Below are the key steps to capture data for changes</p>
+<ol>
+<li>Identify the changed source data within the larger dataset to allow a select on only the changes. This shouhld include all changes (deletes, updates, and inserts).</li>
+<li>Add metadata on the data files we captures to identify the change capture batch. Implement a watermarking strategy where the last successfully extracted timestamp is recorded. This will be used as the starting point for the next extraction.</li>
+<li>Add metadata at a row level to indicate whether a row is a delete, update or insert.</li>
+<li>Test changes capture for deletes, updates and inserts.</li>
+</ol>
+<p>I get into details in this page on <a href="https://nuneskris.github.io/architecture/Collect-Data-Capture">Data Capture</a> where I get into recommendations and considerations.</p>
+<h1><a href="https://nuneskris.github.io/architecture/Collect-Process-Pre-ingest-vs-post-ingest">Data Extraction</a></h1>
+<p>Typically we would capture the data changes as files. Connect to the source systems and ingesting data into the data platform periodically (streaming mode or batch mode). We use terms such as ingest or extract for this. A question which I encounter is whether we apply <a href="https://nuneskris.github.io/architecture/Collect-Process-Pre-ingest-vs-post-ingest">minor transformation in extraction queries (Pre-ingest) or extract as is from source (Post-ingest)</a>. Though most situtations we need to extrct data as-is, we need to also keep in mind what makes sense.</p>
+<h2><a href="https://nuneskris.github.io/architecture/Collect-Data-Extraction-Batch">Batch Transfer Data</a></h2>
+<p>The most common scenario we would encouter is to move data in batches. We need to extract data from source applications using simple queries for each table, outputting the results into flat files. These files are then ingested into analytics platforms in the cloud. I have often observed that pipelines make significant mistakes in this subsystem, especially when transferring data from on-premises to the cloud. This is primarily due to the need for coordination between two teams: the application team, which owns the source application, and the data team, which owns the analytics applications.</p>
+<h2>Stream Transfer Data</h2>
+<blockquote>
+<p>Coming Soon</p>
+</blockquote>
+<h2><a href="https://nuneskris.github.io/architecture/Collect-Data-Extraction-Compress">Compresss data</a></h2>
+<p>Compressing data during ETL ingestion into the cloud offers several benefits, primarily related to performance, cost, and efficiency. Cloud storage costs are typically based on the amount of data stored. Compressing data reduces its size, leading to lower storage costs. Most importantly, compressed data is smaller, which means it can be transferred more quickly over the network. This is particularly important when moving large volumes of data to the cloud, as it speeds up the ingestion process and reduces the load on network resources.</p>
+<p>Please take a look at this <a href="https://nuneskris.github.io/architecture/Collect-Data-Extraction-Compress">Page</a> where I get into details on a couple of case studies.</p>
+<p>I also did a <a href="https://nuneskris.github.io/engineering/Avro-Parquet-CSV-Gzip">demo</a> to compare compression and speed of CSV, AVRO gzip and Parquet.</p>
+<h2>Encrypt Data</h2>
+<p>Although not a direct benefit of compression, smaller data sizes can make encryption and decryption processes more efficient, enhancing data security during transfer and storage.</p>
+<h1><a href="https://nuneskris.github.io/architecture/Collect-ExtractLoad-Patterns">Data Loading</a></h1>
+<p>One of the more complicated task in data processing is extracting data which is captured at the source, possiblly move it accross the network and load the data into a totally different type of system for analytics processing. By being aware of the patterns for accomplishing this, helps us to make better decions in designing systems to accomplish this.</p>
+<p>The Target system where the data is loaded can either be a schema-on-write where data needs to be loaded into a schema like relational-like databases or a schema-on-read database like cloud storage or HDFS.</p>
+<p>I get into the <a href="https://nuneskris.github.io/architecture/Collect-ExtractLoad-Patterns">various patterns involved in loading data into the data processing systems in this page</a>.</p>
+<h1>Related Pages</h1>
+<ul>
+<li><a href="https://nuneskris.github.io/architecture/CollectDataProfiling">https://nuneskris.github.io/architecture/CollectDataProfiling</a></li>
+<li><a href="https://nuneskris.github.io/architecture/Collect-Data-Capture">https://nuneskris.github.io/architecture/Collect-Data-Capture</a></li>
+<li><a href="https://nuneskris.github.io/architecture/Collect-Data-Extraction-Compress">https://nuneskris.github.io/architecture/Collect-Data-Extraction-Compress</a></li>
+<li><a href="https://nuneskris.github.io/engineering/Avro-Parquet-CSV-Gzip">https://nuneskris.github.io/engineering/Avro-Parquet-CSV-Gzip</a></li>
+<li><a href="https://nuneskris.github.io/architecture/Collect-Data-Extraction-Batch">https://nuneskris.github.io/architecture/Collect-Data-Extraction-Batch</a></li>
+<li><a href="https://nuneskris.github.io/architecture/Collect-ExtractLoad-Patterns">https://nuneskris.github.io/architecture/Collect-ExtractLoad-Patterns</a></li>
+<li><a href="https://nuneskris.github.io/architecture/Collect-Process-Pre-ingest-vs-post-ingest">https://nuneskris.github.io/architecture/Collect-Process-Pre-ingest-vs-post-ingest</a></li>
+</ul>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

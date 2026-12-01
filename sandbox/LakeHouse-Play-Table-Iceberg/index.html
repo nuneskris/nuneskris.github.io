@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Iceberg Setup with Spark ETL and Nessie Catalog - Part 1 — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" aria-current="page">Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/sandbox/">Sandbox</a></p>
+    <h1>Iceberg Setup with Spark ETL and Nessie Catalog - Part 1</h1>
+    <p class="article-meta">
+      <span>Iceberg, Spark</span>
+      <span>Lakehouse</span>
+      <time datetime="2024">January 1, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <img width="354" alt="image" src="/images/teachings/iceberg/Icebergdockerminio.png">
+<p>The objective of this demonstration is to highlight how we can seemlessly manage tables and contrast it to the issues we had hive. We will reserve this to schema evolution.</p>
+<ol>
+<li>Change Column Name</li>
+<li>Drop a Column</li>
+</ol>
+<p>It took a while trying to get Iceberg to work. I had to deal with way to many jar dependencies. I tried and tried and it was taking more time than I planned and had over a Saturday.
+So I did take the easy way out by reusing images which were packaged and ready to go. Follow along the post by <a href="https://alexmercedcoder.medium.com/creating-a-local-data-lakehouse-using-spark-minio-dremio-nessie-9a92e320b5b3">Alex Merced</a> for the docker set up.</p>
+<p>I used Docker Desktop, becaue it is easy to use and I do not have to recall how to use it.</p>
+<p>The docker-compose.yml uses the dremio image which has all the Spark related dependencies already packaged. I will try to build one in the future when I have the time. Minio (Which I love) for storage, Nessie for Catalog services and the Sparknotebook.</p>
+<p>services:
+dremio:
+platform: linux/x86_64
+image: dremio/dremio-oss:latest
+ports:
+- 9047:9047
+- 31010:31010
+- 32010:32010
+container_name: dremio
+minioserver:
+image: minio/minio
+ports:
+- 9000:9000
+- 9001:9001
+environment:
+MINIO_ROOT_USER: minioadmin
+MINIO_ROOT_PASSWORD: minioadmin
+container_name: minio
+command: server /data --console-address “:9001”
+spark_notebook:
+image: alexmerced/spark33-notebook
+ports:
+- 8888:8888
+volumes:
+- ./data:/data  # Mounting the host directory ./data to /data in the container
+env_file: .env
+container_name: notebook</p>
+<p>nessie:
+image: projectnessie/nessie
+container_name: nessie
+ports:
+- “19120:19120”
+networks:
+default:
+name: iceberg_env
+driver: bridge</p>
+<p>First we would need to setup a bucket in Minio with Access Keys which are used by Spark to integrate with Minio. Its is an empty bucket.</p>
+<p><img src="https://github.com/user-attachments/assets/ddb94b8d-4f3c-4664-b591-f5ca00e6f51b" alt="image"></p>
+<h1>Code</h1>
+<h2>Setup</h2>
+<pre><code class="language-python">import pyspark
+from pyspark.sql import SparkSession
+import os
+import logging
+from pyspark import SparkConf
+from pyspark import SparkContext
+from pyspark.sql.types import StructType, StructField, LongType, DoubleType, StringType
+
+logging.basicConfig(level=logging.INFO, format=&quot;%(asctime)s - %(name)s - %(levelname)s - %(message)s&quot;)
+logger = logging.getLogger(&quot;MyIcebergSparkJob&quot;)
+
+# Define sensitive variable. This setup was taken seetup. Need to be cautious about changing the Jars because Spark, Hadoop dependecies can be tricky to deal with.
+NESSIE_URI = &quot;http://nessie:19120/api/v1&quot; # This is the URI of Nessie Catalog which was installed via Docker
+WAREHOUSE = &quot;s3a://lakehousetables/&quot; # The bucket which we had created for the lakehouse.
+AWS_ACCESS_KEY_ID = &quot;qv6vvVhpOFY5crpQTjca&quot; # The access key id of Minio created via the Minio UI
+AWS_SECRET_ACCESS_KEY = &quot;YLSitr5op9dkU6TmBL3EPgskRAOyIlAuXODVdxMG&quot; # The access key of Minio created via the Minio UI
+AWS_S3_ENDPOINT = &quot;http://minioserver:9000&quot; # The Minio Server as installed via Docker
+AWS_REGION = &quot;us-east-1&quot; # this is the default of the simulated S3 environment
+
+# Set environment variables for MinIO and AWS
+os.environ[&quot;NESSIE_URI&quot;] = NESSIE_URI 
+os.environ[&quot;WAREHOUSE&quot;] = WAREHOUSE
+os.environ[&quot;AWS_ACCESS_KEY_ID&quot;] = AWS_ACCESS_KEY_ID
+os.environ[&quot;AWS_SECRET_ACCESS_KEY&quot;] = AWS_SECRET_ACCESS_KEY
+os.environ[&quot;AWS_S3_ENDPOINT&quot;] = AWS_S3_ENDPOINT
+os.environ[&quot;AWS_REGION&quot;] = AWS_REGION
+os.environ[&quot;MINIO_REGION&quot;] = AWS_REGION
+os.environ[&quot;AWS_DEFAULT_REGION&quot;] = AWS_REGION
+
+conf = (
+    pyspark.SparkConf()
+    .setAppName('app_name')
+    .set('spark.jars.packages', 'org.apache.iceberg:iceberg-spark-runtime-3.3_2.12:1.3.1,org.projectnessie.nessie-integrations:nessie-spark-extensions-3.3_2.12:0.67.0,software.amazon.awssdk:bundle:2.17.178,software.amazon.awssdk:url-connection-client:2.17.178')
+    .set('spark.sql.extensions', 'org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions,org.projectnessie.spark.extensions.NessieSparkSessionExtensions')
+    .set('spark.sql.catalog.icebergmanagedplay', 'org.apache.iceberg.spark.SparkCatalog')
+    .set('spark.sql.catalog.icebergmanagedplay.uri', NESSIE_URI)
+    .set('spark.sql.catalog.icebergmanagedplay.ref', 'main')
+    .set('spark.sql.catalog.icebergmanagedplay.authentication.type', 'NONE')
+    .set('spark.sql.catalog.icebergmanagedplay.catalog-impl', 'org.apache.iceberg.nessie.NessieCatalog')
+    .set('spark.sql.catalog.icebergmanagedplay.s3.endpoint', AWS_S3_ENDPOINT)
+    .set('spark.sql.catalog.icebergmanagedplay.s3.region', AWS_REGION)  # Set AWS region for the catalog
+    .set('spark.sql.catalog.icebergmanagedplay.warehouse', WAREHOUSE)
+    .set('spark.sql.catalog.icebergmanagedplay.io-impl', 'org.apache.iceberg.aws.s3.S3FileIO')
+    .set('spark.hadoop.fs.s3a.access.key', AWS_ACCESS_KEY_ID)
+    .set('spark.hadoop.fs.s3a.secret.key', AWS_SECRET_ACCESS_KEY)
+    .set('spark.hadoop.fs.s3a.endpoint', AWS_S3_ENDPOINT)  # Ensure the endpoint is set correctly
+    .set('spark.hadoop.fs.s3a.path.style.access', 'true')
+    .set('spark.hadoop.fs.s3a.connection.ssl.enabled', 'false')
+    .set('spark.hadoop.fs.s3a.region', AWS_REGION)
+)
+
+# Start Spark Session
+spark = SparkSession.builder.config(conf=conf).getOrCreate()
+print(&quot;Spark Running&quot;)
+
+# Set Hadoop configuration for S3 within SparkContext
+def load_config(spark_context):
+    spark_context._jsc.hadoopConfiguration().set(&quot;fs.s3a.access.key&quot;, AWS_ACCESS_KEY_ID)
+    spark_context._jsc.hadoopConfiguration().set(&quot;fs.s3a.secret.key&quot;, AWS_SECRET_ACCESS_KEY)
+    spark_context._jsc.hadoopConfiguration().set(&quot;fs.s3a.endpoint&quot;, AWS_S3_ENDPOINT)
+    spark_context._jsc.hadoopConfiguration().set(&quot;fs.s3a.connection.ssl.enabled&quot;, &quot;false&quot;)
+    spark_context._jsc.hadoopConfiguration().set(&quot;fs.s3a.path.style.access&quot;, &quot;true&quot;)
+    spark_context._jsc.hadoopConfiguration().set(&quot;fs.s3a.region&quot;, AWS_REGION)
+
+load_config(spark.sparkContext)
+
+# Read data from the mounted directory
+df = spark.read.csv(&quot;/data/SalesOrderItems.csv&quot;, header=True, inferSchema=True)
+df.show()
+</code></pre>
+<p><img src="https://github.com/user-attachments/assets/00fdc4bf-87ec-4cb6-9a47-48075c3007e9" alt="image"></p>
+<h2>Ingest Table with predefined Schema</h2>
+<p>Using the ERP data which we had used from the parquet <a href="https://nuneskris.github.io/engineering/Parquet-BestPracticeDemo">demonstration</a>.</p>
+<pre><code class="language-python">from pyspark.sql.types import StructType, StructField, LongType, DoubleType, StringType, IntegerType
+# Defining the schema
+schema = StructType([
+    StructField('SALESORDERID', IntegerType(), True),
+    StructField('SALESORDERITEM', IntegerType(), True),
+    StructField('PRODUCTID', StringType(), True),
+    StructField('NOTEID', StringType(), True),
+    StructField('CURRENCY', StringType(), True),
+    StructField('GROSSAMOUNT', IntegerType(), True),
+    StructField('NETAMOUNT', DoubleType(), True),
+    StructField('TAXAMOUNT', DoubleType(), True),
+    StructField('ITEMATPSTATUS', StringType(), True),
+    StructField('OPITEMPOS', StringType(), True),
+    StructField('QUANTITY', IntegerType(), True),
+    StructField('QUANTITYUNIT', StringType(), True),
+    StructField('DELIVERYDATE', IntegerType(), True)])
+
+# Read data from the mounted directory
+df = spark.read.csv(&quot;/data/SalesOrderItems.csv&quot;, header=True, inferSchema=True)
+# Create Iceberg table &quot;nyc.taxis_large&quot; from RDD
+df.write.mode(&quot;overwrite&quot;).saveAsTable(&quot;icebergmanagedplay.SalesOrderItems&quot;)
+# Query table row count
+count_df = spark.sql(&quot;SELECT COUNT(*) AS cnt FROM icebergmanagedplay.SalesOrderItems&quot;)
+total_rows_count = count_df.first().cnt
+logger.info(f&quot;Total Rows for SalesOrderItems Data: {total_rows_count}&quot;)
+</code></pre>
+<ul>
+<li>MyIcebergSparkJob - INFO - Total Rows for SalesOrderItems Data: 1930</li>
+</ul>
+<h3>What Happened with the data?</h3>
+<ol>
+<li>
+<p>Iceberg created a logical table around the data in Storage (Minio-S3).
+<img src="https://github.com/user-attachments/assets/67ec78de-6528-4a2a-8686-f037758d0b69" alt="image"></p>
+</li>
+<li>
+<p>Iceberg created 2 folders. One for the data and one for the metadata.
+<img src="https://github.com/user-attachments/assets/a83e9989-17de-46a3-a889-867709a109a6" alt="image"></p>
+</li>
+<li>
+<p>Iceberg automatically converts the data into Parquet and manages the same.
+<img src="https://github.com/user-attachments/assets/8a14ccb7-1e56-4018-b8c1-45751b352b20" alt="image"></p>
+</li>
+<li>
+<p>Iceberg has the all important metadata.json and the manifest data within the metadata folder.
+<img src="https://github.com/user-attachments/assets/a9ff63c8-9826-4b54-8447-68c7a63c36ab" alt="image"></p>
+</li>
+</ol>
+<p><img src="https://github.com/user-attachments/assets/1fceb15e-bfd1-4fa6-839a-679d7c7df436" alt="image"></p>
+<h1>Schema Evolution</h1>
+<p>The current table:</p>
+<pre><code class="language-python">spark.sql(&quot;USE icebergmanagedplay&quot;)
+tables = spark.sql(&quot;SHOW TABLES&quot;)
+tables.show()
+</code></pre>
+<img width="354" alt="image" src="https://github.com/user-attachments/assets/746a9946-b9ee-4409-9612-3f7b4cc1e651">
+<pre><code class="language-python">spark.sql(&quot;DESCRIBE TABLE EXTENDED icebergmanagedplay.SalesOrderItems&quot;).show()
+</code></pre>
+<img width="329" alt="image" src="https://github.com/user-attachments/assets/6bc32fec-4305-4150-bf9c-2b601d362d91">
+<h2>1. Column Name Change</h2>
+<pre><code class="language-python"># Query table row count where we think all the values are null
+count_notnull_OPITEMPOS_df = spark.sql(&quot;SELECT COUNT(*) AS cnt FROM icebergmanagedplay.SalesOrderItems where OPITEMPOS is not null&quot;)
+total_nonnull_rows_count = noteid_count_df.first().cnt
+logger.info(f&quot;Total Rowsfor SalesOrderItems Data where OPITEMPOS is not null: {total_nonnull_rows_count}&quot;)
+</code></pre>
+<p>MyIcebergSparkJob - INFO - Total Rowsfor SalesOrderItems Data where OPITEMPOS is not null: 0</p>
+<pre><code class="language-python"># Rename column &quot;OPITEMPOS&quot; in icebergmanagedplay.SalesOrderItems to &quot;OPITEM_POS&quot;
+spark.sql(&quot;ALTER TABLE icebergmanagedplay.SalesOrderItems RENAME COLUMN OPITEMPOS TO OPITEM_POS&quot;)
+# Add description to the new column &quot;OPITEM_POS&quot;
+spark.sql(
+    &quot;ALTER TABLE icebergmanagedplay.SalesOrderItems ALTER COLUMN OPITEM_POS COMMENT 'This Column is modified and we will also delete it.'&quot;)
+spark.sql(&quot;DESCRIBE TABLE EXTENDED icebergmanagedplay.SalesOrderItems&quot;).show()
+</code></pre>
+<img width="477" alt="image" src="https://github.com/user-attachments/assets/58e63bf6-c8ca-4e88-a7c1-6a6fc7d8b9f0">
+<h2>2. Droping a column</h2>
+<pre><code class="language-python">spark.sql(&quot;ALTER TABLE icebergmanagedplay.SalesOrderItems DROP COLUMN OPITEM_POS&quot;)
+spark.sql(&quot;DESCRIBE TABLE EXTENDED icebergmanagedplay.SalesOrderItems&quot;).show()
+</code></pre>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

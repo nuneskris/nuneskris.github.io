@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>On-Prem gcloud SDK - Cloud Storage &amp; Pub/Sub — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" aria-current="page">Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/sandbox/">Sandbox</a></p>
+    <h1>On-Prem gcloud SDK - Cloud Storage &amp; Pub/Sub</h1>
+    <p class="article-meta">
+      <span>GCP</span>
+      <span>gcloudSDK</span>
+      <time datetime="2024">June 2, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <img width="454" alt="image" src="/images/teachings/gcp/gcloudsdk.png">
+<p>The objective of this demo is to be able to use gcloud and simulate on-prem data engineering capabilities required in multiple scenarios. We will use gcloud python SDK to (1) upload data files to GCP Cloud Storage and (2) Publish status notificaiton to GCP Pub/Sub on whether the ingest happened.</p>
+<h2>Cloud Security - IAM Service Account</h2>
+<p><img src="https://github.com/user-attachments/assets/716b99cf-74de-449c-8121-a2dcdc24f455" alt="image"></p>
+<p>We woud need to create service account which will used by the client to authenticate into GCP using secret keys.</p>
+<p>For the Service Account to be able to access Cloud Storage we would need priviledges to the destination bucket. Below are the permissions required by the service account.</p>
+<ul>
+<li>Storage Object Creator</li>
+<li>Storage Object Viewer</li>
+</ul>
+<p>For the Service Account to be able to access Pub/Sub we would need to priviledges as below</p>
+<ul>
+<li>Pub/Sub Publisher</li>
+</ul>
+<p><img src="https://github.com/user-attachments/assets/fbea67ec-8e46-4052-a553-71de35d91783" alt="image"></p>
+<p>This key file which will include IAM Service account detailsa and security key details  will need to be download and used by the client.</p>
+<img width="187" alt="image" src="https://github.com/user-attachments/assets/ce58b726-c3d8-4f1e-b35c-315fd59e8c15">
+<h2>Create a Bucket which will be used for laoding data</h2>
+<p>I am creating a base for interest of time. I would usually have the bucket name is randomized for security reasons. Also ensure that the name right security is applied on the bucket based on the recommendation of the Raw-Layer.</p>
+<p><img src="https://github.com/user-attachments/assets/38cbaca1-19c2-4909-a49f-ab5e593baa00" alt="image"></p>
+<h2>Create a Topic and Subscription</h2>
+<p><img src="https://github.com/user-attachments/assets/887bf2ed-3147-4165-83a2-e7be2e92dc85" alt="image"></p>
+<h1>gcloud Python SDK</h1>
+<p>Cloud Storage. This will upload a file to the specified bucket.</p>
+<pre><code class="language-python">json_credentials_path = '/Users/xxxxxxxxxxxxx.json
+def upload_to_gcs(local_file_path, bucket_name, destination_blob_name, json_credentials_path):
+    client = storage.Client.from_service_account_json(json_credentials_path)
+    bucket = client.get_bucket(bucket_name)
+    blob = bucket.blob(destination_blob_name)
+    blob.upload_from_filename(local_file_path)
+
+bucket_name = 'ingest-xxxxxx'
+project_id = 'durabxxxxxx-g7'
+topic_id = 'topic-xxxxxxxn'
+
+def publish_message(project_id, topic_id, message):
+    # Initialize the Publisher client
+    publisher = pubsub_v1.PublisherClient()
+    topic_path = publisher.topic_path(project_id, topic_id)
+    # Encode the message to bytes
+    message_bytes = message.encode('utf-8')
+    # Publish the message
+    future = publisher.publish(topic_path, data=message_bytes)
+</code></pre>
+<h1>Run</h1>
+<p>Data is loaded into the bucket. We can see the parquet files uploaded based on the filenames passed to the funciton defined above.</p>
+<p><img src="https://github.com/user-attachments/assets/e8e9b58c-e593-43fa-b33d-bfbb2e565f62" alt="image"></p>
+<p>The subcription also has recevied the notifications as we can see below.</p>
+<p><img src="https://github.com/user-attachments/assets/e326798b-07b3-4f2c-8b1d-3f00ed75af07" alt="image"></p>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

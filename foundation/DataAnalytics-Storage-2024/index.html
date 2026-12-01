@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data Analytics Storage in 2024 — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" aria-current="page">Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/foundation/">Foundation</a></p>
+    <h1>Data Analytics Storage in 2024</h1>
+    <p class="article-meta">
+      <span>Storage</span>
+      
+      
+    </p>
+    <p class="page-lead">Storage is foundational. The choices are simplified by the maturing technolgies. Providing a technical overview</p>
+  </header>
+  <div class="prose">
+    <p>There is basically three components of the storage layer in a data analytics architecture. Where are we going to store it? Cloud Storage; How is the data stored? FileFormat; How do we interact with the stored data? Table Format. It is very important to know your storage layer.</p>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/9675c2a4-8d5a-4c12-b9f7-bd8c46e42f13">
+<h1>Storage</h1>
+<h2>Best Practices for Building a Cloud Storage Layer</h2>
+<p>The choices for cloud storage solutions are straightforward, but deciding why to choose one over the other can be complex. The good news is that all three solutions can be chosen based on the preferences of each domain, and cleansed data can be moved around as needed. While this approach incurs costs, which we will discuss in another topic, the following best practices are applicable regardless of the cloud vendors (or a mix thereof) chosen.</p>
+<h3>Decentralization and Data Control</h3>
+<p>As data increasingly moves towards decentralization, we may have solved the problem of data swamps but need to be vigilant about maintaining control over how data is stored within domains. I have written an article on <a href="https://nuneskris.github.io/architecture/Domain-Oriented-Business-Capability-Map">data domains</a> that provides guidance on the expectations for how domains should store data.</p>
+<h3>Manage Buckets</h3>
+<p>Organizing data into storage buckets across data domains can be confusing, especially when maintaining data across different stages of the transformation process and categorizing data based on access. I have already written generic <a href="https://nuneskris.github.io/engineering/CloudStorage-Best-Practices">best practices managing buckets</a>.</p>
+<h3>Data Volume</h3>
+<p>Determining how much data is needed for data analytics systems, regardless of the architecture involved (Data Lake, CDW, DLH, Data Mesh, Data Fabric, etc.), is challenging. Common questions include whether to include replicated data across layers, data copies, archived data, etc. The best approach is to measure data volume at the source applications. Use multiple metrics to gauge this, such as:</p>
+<ul>
+<li>Size (GB, TB)</li>
+<li>Number of tables</li>
+<li>Average number of rows and columns</li>
+<li>Data growth</li>
+</ul>
+<p>This approach provides a good estimate of the data volume within an application, domain, and enterprise. Cost is a function of data size. Once we have a good idea on the size we are dealing with, we can apply cost management and monitoring on storage costs. The Cloud Vendors provide excellent management tools to track spending.</p>
+<p>Utilize tiered storage solutions to balance performance and cost. Store frequently accessed data in high-performance storage and move infrequently accessed data to lower-cost storage tiers.</p>
+<p>Define and enforce data retention policies to manage the lifecycle of data. Automatically archive or delete data that is no longer needed to reduce storage costs and minimize risk.</p>
+<h3>Security and Access Management</h3>
+<p>Data Encryption: Ensure that all data, both at rest and in transit, is encrypted using industry-standard encryption methods. This helps protect sensitive information and comply with regulatory requirements. Access Controls: Implement strict access controls using IAM (Identity and Access Management) policies to ensure that only authorized users and services have access to the data. Regularly review and update these policies to maintain security. Enable logging and monitoring to track data access, usage patterns, and system performance. Use these logs to detect anomalies, troubleshoot issues, and optimize performance. Regularly audit data access  and usage to to production areas to ensure compliance with internal policies and regulatory requirements. Maintain detailed audit logs for accountability and transparency.</p>
+<h1>File Format</h1>
+<p>I have written a focused article with a <a href="https://nuneskris.github.io/engineering/Parquet-BestPracticeDemo">demo on Parquet</a> which describing its main features features. Below are the main featues.</p>
+<ul>
+<li>Parquet and ORC are preferred for analytical workloads due to their columnar storage format, which optimizes read performance and compression.</li>
+<li>Avro is preferred for write-heavy workloads and data interchange scenarios due to its row-based storage format and efficient serialization/deserialization.</li>
+<li>All three formats support schema evolution, making them flexible for changing data structures.</li>
+<li>Their wide compatibility with big data tools and platforms makes them popular choices in modern data engineering projects.</li>
+</ul>
+<h1>Table Format</h1>
+<p>Managing data in files across distributed storage has evolved significantly to mirror the capabilities of a traditional data warehouse. A table format organizes data files and allows interaction with the data within these files as if they were a single table. It includes the schema representing the data within the files, a timeline/history of records updated or deleted, and supports efficient row-level ACID operations for updates and deletes, as well as data partitioning for query performance.</p>
+<p>Hive was the technology of choice for early data lakes, but it had many limitations. Its primary shortcoming was its poor performance with interactive queries and lack of robust support for updates and deletes.</p>
+<p>Data warehouses allow updates and transformations of data within the same system, a feature that was missing in early data lakes. With the introduction of table formats like Iceberg, Hudi, and Delta Lake, we can now merge the best features of both data lakes and data warehouses. This evolution is known as the Data Lakehouse architecture. Among these technologies, Iceberg is seeing significant adoption.</p>
+<h2>Key Features Comparison: Lakehouse Formats vs. Data Lake Formats (Hive)</h2>
+<p>These Lakehouse table formats deliver significant advantages in terms of performance, flexibility, and ease of management over Apache Hive. They are more aligned with the needs of modern data engineering, providing robust support for both streaming and batch processing, schema and partition evolution, and efficient data management.</p>
+<img width="954" alt="image" src="https://github.com/user-attachments/assets/baddcf74-27fd-405a-9a75-ae3602a9300a">
+<h3>Schema Evolution and Data Management</h3>
+<p>Hive: Limited support for schema evolution, which often requires complex operations and can lead to bugs.
+Lakehouse Formats (Iceberg, Hudi, Delta Lake): Robust support for schema evolution, allowing for adding, dropping, and renaming columns without needing to rewrite entire tables. They maintain a history of schema changes.</p>
+<h3>ACID Transactions</h3>
+<p>Hive: Some support for transactional tables, but not as robust or efficient as modern table formats.
+Lakehouse Formats: Provide reliable and consistent handling of data operations such as deletes and updates, supporting atomic operations.</p>
+<h3>Performance and Scalability</h3>
+<p>Hive: Performance has been limited by reliance on the Hadoop MapReduce framework. Newer versions use Tez or Spark, but still lag behind modern table formats in terms of performance optimizations and scalability.
+Lakehouse Formats: Designed for better performance and scalability, enabling support for interactive analytics.</p>
+<h3>Efficient Upserts and Deletes</h3>
+<p>Hive: Handles upserts and deletes inefficiently, often requiring entire partitions to be rewritten.
+Lakehouse Formats: Support efficient upserts (update or insert) and deletes, making them suitable for use cases like Change Data Capture (CDC). Hudi, in particular, is designed for streaming data ingestion and near real-time analytics.</p>
+<h3>Data Versioning and Time Travel</h3>
+<p>Hive: Does not natively support time travel queries or data versioning.
+Lakehouse Formats: Support time travel queries, allowing users to query historical versions of data easily. This is useful for debugging, auditing, and rollback scenarios.</p>
+<h3>Partition Evolution</h3>
+<p>Lakehouse Formats: Supports partition evolution, which means you can change the partitioning scheme of a table without rewriting all the data. This is useful for optimizing query performance over time…
+Hive: Partition management in Hive is static and changing the partitioning scheme usually requires significant data rewriting and operational overhead.</p>
+<h3>Data Compaction and Optimization</h3>
+<p>Lakehouse Formats: Automatically handles compaction and data file optimization, reducing fragmentation and improving query performance.
+Hive: Data compaction and optimization typically require manual intervention and custom tooling, which can be cumbersome and error-prone.</p>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

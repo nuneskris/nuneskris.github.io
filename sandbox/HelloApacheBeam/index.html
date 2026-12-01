@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Apache Beam Model. Clean and Simple — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" aria-current="page">Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/sandbox/">Sandbox</a></p>
+    <h1>Apache Beam Model. Clean and Simple</h1>
+    <p class="article-meta">
+      <span>Beam</span>
+      <span>Data Processing</span>
+      <time datetime="2024">June 1, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <img width="612" alt="image" src="https://github.com/user-attachments/assets/3de47dad-5648-4b7d-a410-83944703689d">
+<p>I was reviewing a decision on utilizing GCP DataFusion versus DataFlow for simple ETL jobs. The rationale given was the complexity of DataFlow and the difficulty in finding resources with the necessary skills.</p>
+<p>DataFlow is based on the open-source Apache Beam project, which allows for defining both batch and streaming pipelines within the same model. My plan is to develop a system using this model, starting with running Apache Beam locally and then progressing to running DataFlow on GCP, all using the same use case. I will be resurrecting a codebase I developed previously to experiment with DataFlow.</p>
+<h1>Demo</h1>
+<p>This project can be run locally. The screen shots are attached.</p>
+<img width="612" alt="image" src="/images/teachings/beam/CricketDatascreenshot.png">
+<p>The data I will be using is from IPL cricket data with the following columns. The objective is to demonstrate the ease of quickly developing using the Apache Beam model.</p>
+<p>“id”,“inning”,“over”,“ball”,“batsman”,“non_striker”,“bowler”,“batsman_runs”,“extra_runs”,“total_runs”,“non_boundary”,“is_wicket”,“dismissal_kind”,“player_dismissed”,“fielder”,“extras_type”,“batting_team”,“bowling_team”</p>
+<h2>Pipeline</h2>
+<p>A pipeline is a graph (series) of transformations applied to data. Data, which typically consists of multiple rows and columns, is called a Collection, and within the context of Apache Beam, it is called a PCollection.</p>
+<p>We will use this pipeline to extract data (PCollection) from a data source (locally in our case), perform a series of transformations on the data (PCollection), and load it into a target (locally).</p>
+<p>The pipeline object can be created very simply.</p>
+<p>Pipeline pipeline = Pipeline.create();</p>
+<h3>Data Extraction</h3>
+<p>Apache Beam has multiple I/O integrations. For our local example, we will be using the TextIO class. This will return the data in the CSV file as a PCollection, with each row as a single string.</p>
+<pre><code class="language-java">    private static PCollection&lt;String&gt; getLocalData(Pipeline pipeline) {
+    		PCollection&lt;String&gt; pCollectionExtract = pipeline.apply(TextIO.read().from(&quot;/Users/xxxxx/eclipse-workspace/HelloApacheBeam/resources/IPL-Ball-by-Ball 2008-2020.csv&quot;));
+    	return pCollectionExtract;
+    }
+</code></pre>
+<h3>Element wise Transformation: Parsing Extracted Data</h3>
+<p>The PCollection we currently have is a single string. We need to split this string into individual columns. For this, Beam provides a MapElements transform, which uses the SimpleFunction class that we can customize based on our requirements.</p>
+<pre><code class="language-java">	// ******** Function: MapElements *************************
+	//MapElements Applies a simple 1-to-1 mapping function over each element in the collection.
+    // the SimpleFunction takes a single input and a single output. In our case the input will be a String which represent a row which is not yet split into columns.
+    // We will then split this column based on a commma into a array of Strings which will be the next PCollection. So the output willbe a String array (String[])
+    private static PCollection&lt;String[]&gt; parseMapElementsSplitString(PCollection&lt;String&gt; input) {
+        return
+                input.apply(
+                        &quot;parse&quot;,
+                        MapElements.via(
+                                new SimpleFunction&lt;String, String[]&gt;() {
+									private static final long serialVersionUID = -749614092566773843L;
+									@Override
+                                    public String[] apply(String input) {
+                                        String[] split = input.split(&quot;,&quot;);
+                                        return split;
+                                    }
+                                }));
+    }
+
+</code></pre>
+<h3>Element wise Transformation: Filtering Data</h3>
+<p>In our example, we are only concerned with players who have been dismissed. This is indicated by the 11th column (index 10), where a value of 1 signifies a wicket. We will filter to retain only those rows where the value in the 11th column is 1. The Filter transform will pass through only the rows that meet this condition.</p>
+<pre><code class="language-java">    // ******** Function: Filter *************************
+    // A very basic operation in many Transformations. Given a filter condition (predicate), filter out all elements that don’t satisfy that predicate. 
+    // Can also be used to filter based on an inequality condition. 
+    // Essentially, the Filter functions will filter out rows which math the condition true (11th column with value 1)
+    private static PCollection&lt;String[]&gt; filterWickets(PCollection&lt;String[]&gt; input) {
+        return input.apply(
+        			&quot;filterWickets&quot;,(
+					Filter.by(
+							new SerializableFunction&lt;String[], Boolean&gt;() {
+									private static final long serialVersionUID = 8934057075773347889L;
+									@Override
+				                    public Boolean apply(String[] input) {
+				                        return input[11].equalsIgnoreCase(&quot;1&quot;);
+				                    }
+                })));
+    }
+</code></pre>
+<h3>Aggregation Transformation: MapElements as Key Values and Perform GroupBy</h3>
+<p>To perform any aggregation or transformation, we typically need to use a key and then perform aggregations, such as grouping by that key. This approach is commonly used to change the granularity in fact tables.</p>
+<p>In our example, we will group by the player’s name (column index 4) and the manner of their dismissal (column index 12). We’ll count the number of times each player has been dismissed in that manner by attaching a counter of 1 to each occurrence and then summing them up.</p>
+<pre><code class="language-java">        // ******** Class: KV *************************
+    // the MapElements for each row, we will take the filtered rows and build a key which is the a single string of the name of the player and the wicket type. 
+    // Introducing a comma to separate them which we will use as separate column.
+    // To count the each occurrence we will set the value 1 as type Integer.
+    // This will create a key &lt;batsman column value&gt;,&lt;dismissal_kind column value&gt;
+    // The output will be a key-value of type String and Integer.
+    private static PCollection&lt;KV&lt;String, Integer&gt;&gt; convertToKV(PCollection&lt;String[]&gt; filterWickets){
+            return filterWickets.apply(
+                    &quot;convertToKV&quot;,
+                    MapElements.via(
+                    		new SimpleFunction&lt;String[], KV&lt;String, Integer&gt;&gt;() {
+                    				private static final long serialVersionUID = -3410644975277261494L;
+									@Override
+				                    public KV&lt;String, Integer&gt; apply (String[]input){
+				                        String key = input[4] + &quot;,&quot; + input[12];
+				                    return KV.of(key, Integer.valueOf(1));
+                }
+                }));
+    }
+   // ******** Function: GroupByKey *************************
+   // This will group by &lt;batsman column value&gt;,&lt;dismissal_kind column value&gt; and the values will be a Iterable of the value which are Integers.
+   // 
+   private static PCollection&lt;KV&lt;String, Iterable&lt;Integer&gt;&gt;&gt; groupByKeysOfKV(PCollection&lt;KV&lt;String, Integer&gt;&gt;  convertToKV) {
+       return convertToKV.apply(
+    		   &quot;groupByKey&quot;,
+                GroupByKey.&lt;String, Integer&gt;create()
+        );
+    }
+</code></pre>
+<h3>Pardo DoFn</h3>
+<p>Previously, we used SimpleFunctions for straightforward transformations. For more complex operations, we will use ParDo with DoFn, which can handle side inputs and outputs. Although we can achieve this specific task with a SimpleFunction, we’ll use ParDo to add all integer values together as a demonstration.</p>
+<pre><code class="language-java">// ******** Function: ParDo *************************
+   //we can have a Pardo function inside if we not want to reuse it.
+   // context is how we get access to the input (element) and set the output.
+    private static PCollection&lt;String&gt; sumUpValuesByKey(PCollection&lt;KV&lt;String, Iterable&lt;Integer&gt;&gt;&gt; kvpCollection){
+        return   kvpCollection.apply(
+                	&quot;SumUpValuesByKey&quot;,
+                		ParDo.of(
+	                        new DoFn&lt;KV&lt;String, Iterable&lt;Integer&gt;&gt;, String&gt;() {
+								private static final long serialVersionUID = -7251428065028346079L;
+								@ProcessElement
+	                            public void processElement(ProcessContext context) {
+	                                Integer totalWickets = 0;
+	                                String playerAndWicketType = context.element().getKey();
+	                                Iterable&lt;Integer&gt; wickets = context.element().getValue();
+	                                for (Integer amount : wickets) {
+	                                    totalWickets += amount;
+	                                }
+	                                context.output(playerAndWicketType + &quot;,&quot; + totalWickets);
+	                            }
+	                        }));
+
+    }
+</code></pre>
+<h3>Load Data</h3>
+<p>Just like the way we used TextIO to read data. We will be use the same class to write data.</p>
+<pre><code class="language-java">    private static void writeLocally(PCollection&lt;String&gt; sumUpValuesByKey){
+        sumUpValuesByKey.apply(TextIO.write().to(&quot;/Users/xxxx/eclipse-workspace/HelloApacheBeam/resources//IPLOuts.csv&quot;).withoutSharding());
+    }
+
+</code></pre>
+<h2>Running the Pipeline</h2>
+<p>Call the various functions on the pipeline and finally call pipeline.</p>
+<pre><code class="language-java">   private static void processLocal(){
+        Pipeline pipeline = Pipeline.create();
+
+        writeLocally(
+           sumUpValuesByKey(
+               groupByKeysOfKV(
+                   convertToKV(
+                       filterWickets(
+                           parseMapElementsSplitString(
+                               getLocalData(pipeline)))))));
+
+        pipeline.run();
+        
+    }
+    
+</code></pre>
+<img width="612" alt="image" src="/images/teachings/beam/CreicketBeamOutput.png">
+<h2>Build</h2>
+<p>Deployment XML</p>
+<pre><code class="language-xml"> &lt;dependencies&gt;
+        &lt;dependency&gt;
+            &lt;groupId&gt;org.apache.beam&lt;/groupId&gt;
+            &lt;artifactId&gt;beam-sdks-java-core&lt;/artifactId&gt;
+            &lt;version&gt;2.57.0&lt;/version&gt;
+        &lt;/dependency&gt;
+        
+        &lt;dependency&gt;
+            &lt;groupId&gt;org.apache.beam&lt;/groupId&gt;
+            &lt;artifactId&gt;beam-runners-direct-java&lt;/artifactId&gt;
+            &lt;version&gt;2.57.0&lt;/version&gt;
+        &lt;/dependency&gt;
+
+    &lt;/dependencies&gt;
+</code></pre>
+<p>You can find the code base with the input files in <a href="https://github.com/nuneskris/hello-apache-beam">github</a></p>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

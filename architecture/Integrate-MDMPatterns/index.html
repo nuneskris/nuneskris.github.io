@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MDM Patterns. All are relevant and can coexist — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" aria-current="page">Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/architecture/">Architecture</a></p>
+    <h1>MDM Patterns. All are relevant and can coexist</h1>
+    <p class="article-meta">
+      <span>Master Data</span>
+      
+      <time datetime="2024">May 1, 2024</time>
+    </p>
+    <p class="page-lead">Leverage Business Capability Maps for Data Domains</p>
+  </header>
+  <div class="prose">
+    <p>Understanding the four main MDM patterns goes a long way toward building a viable architecture for managing master data. I am seeing Master Data architecture being simplified with business transaction processing applications maturing in their MDM capabilities.</p>
+<p>However, when we assess the current landscape of an enterprise, most of the MDM implementations would fall within these four main patterns.</p>
+<img width="612" alt="image" src="/images/publications/MDMPatterns.png">
+<h1>Consolidation Pattern</h1>
+<p>Most of the legacy MDM implementations I have seen fall into this pattern. The consolidation pattern centralizes master data from multiple sources into a single hub, creating a golden record through data cleansing, matching, and merging. The main driver was to improve data quality to create a single version of truth for the master data, which was then used to further support analytics initiatives.</p>
+<p>However, I have seen these implementations struggle to keep up with data integration as source systems evolve and reconciling the source systems with the cleansed record, especially when there are frequent changes or inconsistencies in the source systems.</p>
+<h1>Transaction Pattern</h1>
+<p>Over the years, business applications started improving their MDM capabilities and MDM transactions (Create/Read/Update/Delete), and these features would be integrated into the business process the application supports (e.g., SAP MDG). These systems would then push down curated records to downstream consumers. This was ideal as long as there was strong centralization of the source of truth of the data entity within the single application supporting the MDM transactions.</p>
+<p>They typically did not try to create golden records by matching and merging with other sources of the master data entity. This high dependency tends to break down as soon as the organization starts growing, with parallel business applications supporting various business lines emerging due to mergers, acquisitions, and new product line rollouts.</p>
+<h1>Coexistence Pattern</h1>
+<p>To resolve the issues with the above two patterns (reconciling the master record with the source systems and recognizing the existence of applications managing large volumes of MDM transactions), the coexistence pattern synchronizes with the source system using the curated record and, most importantly, synchronizes responsibilities. For example, if there is a key transactional MDM along with a few peripheral sources of master data, then including a central MDM for matching and merging, having golden records reconciled with the sources. There are multiple combinations we can come up with in this pattern.</p>
+<h2>Regardless of the above three patterns, below are the main challenges:</h2>
+<ul>
+<li>Changes in Data Formats and Structures: Continuous updates to integration processes are required to accommodate changes in data formats, structures, or new data sources. These updates are costly and need thorough planning and realistic cost estimation.</li>
+<li>Reconciling Source Data: Reconciling source data with the cleansed golden record is challenging due to implementation constraints in source applications, especially when there are frequent changes or inconsistencies.</li>
+<li>Matching and Merging: This process is resource-intensive and requires significant subject matter expertise. High levels of sponsorship and stewardship are crucial.</li>
+</ul>
+<h1>Registry Pattern</h1>
+<p>Recognizing the challenges as a reality, we need to accept that multiple source and MDM systems can exist within an organization, each at varying levels of maturity in mastering records and reconciliation. The registry pattern involves creating a central registry that indexes master data records from various source systems without physically moving the data.</p>
+<h2>Key Components of a Registry MDM</h2>
+<img width="612" alt="image" src="/images/publications/RegistryMDM.png">
+<p>The core component of the registry MDM is the <em><strong>Registry Database</strong></em>. I have used a document-oriented database to effectively design this component. Design the database to manage the following:</p>
+<ul>
+<li>Unique Identifiers: Manage unique identifiers (index) for master data records from various source systems, source system references, and additional metadata around the identifier. Assign smart unique identifiers to each master data record to facilitate mapping and linking.</li>
+<li>Data Definitions and Formats: Store data definitions and formats for each source system.</li>
+<li>Data Lineage: Maintain data lineage information to track the origin and transformations of data.</li>
+<li>Governance Policies: Store governance policies and data quality rules.</li>
+</ul>
+<p>The key capability of the Registry MDM is <em><strong>Data Mapping and Linking</strong></em>. This enables the registry MDM to map the unique identifier within the registry database to the source managing the master data and link to that record physically stored at the source to create a unified view. Often, sources of master data manage different aspects of the master data. Variants in master data occur when different source systems have different versions or representations of the same entity, such as customer preferences versus customer profiles. Below are the features we would need to support to map and link data:</p>
+<ul>
+<li>Define rules to link records that represent the same entity but have different attributes or values.</li>
+<li>Group linked records together to form a composite view of the entity, preserving variations from source systems.</li>
+<li>Define a canonical data model that represents the ideal structure and format of master data.</li>
+<li>Map attributes from source systems to the canonical model, handling variations in data formats and structures.</li>
+<li>Implement rules to standardize data formats and values across source systems.</li>
+<li>Normalize data to a common format before mapping it to the registry.</li>
+</ul>
+<p>Optionally, we can have <em><strong>Data Matching</strong></em> capabilities. I recommend buying an AI-driven tool to identify and match records across source systems. Define matching criteria to identify duplicate or related records across source systems. Implement fuzzy matching algorithms to handle variations in data, such as misspellings or different formats. Use a scoring system to determine the likelihood of matches and set thresholds for automatic and manual review. I have used Tamr, which was great for this.</p>
+<p>Additionally, we would need <em><strong>APIs and Connectors</strong></em>. These interfaces connect to source systems for real-time or batch data access. Implement APIs and connectors to allow real-time access to master data from the registry. Support batch processing for initial data loading and periodic updates. Ensure that changes in source systems are synchronized with the registry in real-time or at scheduled intervals. I have used fast cache databases which mapped to the sources, were refreshed, and would publish master data from the sources.</p>
+<h1>Best Practices for Overcoming Challenges</h1>
+<ul>
+<li>Agile Data Integration: Implement agile integration methods to quickly adapt to changes in source systems. Use modern data integration platforms that support real-time or near-real-time data synchronization.</li>
+<li>Incremental Updates: Use incremental data loading techniques to update only the changed data, reducing the integration load and latency.</li>
+<li>Continuous Data Quality Monitoring: Implement ongoing data quality monitoring and automated correction mechanisms to maintain the integrity of the golden record.</li>
+<li>Flexible Data Models: Design flexible and extensible data models in the central repository to accommodate changes in source data structures.</li>
+<li>Data Lineage and Auditing: Maintain comprehensive data lineage and auditing capabilities to track the origin and transformations of data, facilitating easier reconciliation and compliance.</li>
+<li>Stakeholder Collaboration: Foster close collaboration between IT and business stakeholders to ensure alignment on data definitions, quality standards, and governance policies.</li>
+</ul>
+<p>Selecting the right MDM implementation pattern is crucial for the success of an MDM initiative. Each pattern has its own advantages and challenges, and the choice should be guided by the organization’s specific requirements, existing infrastructure, and long-term data management goals. By carefully evaluating these factors, organizations can implement an effective MDM solution that ensures data consistency, quality, and governance across the enterprise.</p>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

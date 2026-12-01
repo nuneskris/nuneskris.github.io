@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Apache Airflow: AWS Managed (MWAA) - Snowflake — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" aria-current="page">Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/sandbox/">Sandbox</a></p>
+    <h1>Apache Airflow: AWS Managed (MWAA) - Snowflake</h1>
+    <p class="article-meta">
+      <span>Airflow</span>
+      <span>Lakehouse</span>
+      <time datetime="2024">June 1, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <img width="354" alt="image" src="/images/teachings/snowflake/AWSAirflow.png">
+<p>Loading data into Snowflake can be tricky. Loading needs many consideration for a successful data pipeline. Airflow can be a pain to manage.
+AWS has a decent job here. I am sure I would have struggled to get this without this being a managed service.</p>
+<p><a href="https://github.com/nuneskris/AWS_MWAA_Airflow_Play.git">https://github.com/nuneskris/AWS_MWAA_Airflow_Play.git</a></p>
+<p>As always use the official help to <a href="https://aws.amazon.com/blogs/big-data/use-snowflake-with-amazon-mwaa-to-orchestrate-data-pipelines/">set things up</a> <a href="https://aws.amazon.com/blogs/big-data/use-snowflake-with-amazon-mwaa-to-orchestrate-data-pipelines/">https://aws.amazon.com/blogs/big-data/use-snowflake-with-amazon-mwaa-to-orchestrate-data-pipelines/</a></p>
+<p>I am developing on top of the snowflake <a href="https://nuneskris.github.io/sandbox/Snowflake-S3-Integration">demo</a>.</p>
+<h1>Objectives.</h1>
+<ol>
+<li>To be able to use Airflow capabilities to orchestrate the loading of data into Snowflake.</li>
+<li>To use Airflow to archive files once they are loaded into Snowflake.</li>
+<li>Airflow to use Secrets Manager for Snowflake credentials</li>
+</ol>
+<h1>Setup</h1>
+<h2>Snowflake</h2>
+<p>Snowflake setup from this <a href="https://nuneskris.github.io/sandbox/Snowflake-S3-Integration">demo</a>.</p>
+<h2>AWS Managed Apache Airflow: MWAA</h2>
+<p><img src="https://github.com/user-attachments/assets/9babbe2c-d148-435f-9472-58c87e0d8502" alt="image"></p>
+<ul>
+<li>
+<p>I am using the latest version of Airflow. It is important to understand how versions can impact the installing of DAGs. Version: 2.9.2</p>
+</li>
+<li>
+<p>It was recommended to isolate a bucket for the Airflow enviroment: s3://airflow-dag-hello-kfnstudy</p>
+</li>
+<li>
+<p>Within the airflow bucket we allocate a folder for DAG python files. s3://airflow-dag-hello-kfnstudy/dags
+<img src="https://github.com/user-attachments/assets/c29a642e-3822-414a-8a87-1c8ae49a9e25" alt="image"></p>
+</li>
+<li>
+<p>All dependencies we would need to define the in the requirements.txt
+<img src="https://github.com/user-attachments/assets/e982c973-f1b0-44ba-9d8f-b8c69516f554" alt="image"></p>
+</li>
+<li>
+<p>In the Airflow configuration options section, choose Add custom configuration value and configure two values:
+Set Configuration option to secrets.backend and Custom value to airflow.providers.amazon.aws.secrets.secrets_manager.SecretsManagerBackend.
+Set Configuration option to secrets.backend_kwargs and Custom value to {“connections_prefix” : “airflow/connections”, “variables_prefix” : “airflow/variables”}</p>
+</li>
+<li>
+<p>Follow the IAM configuration and access as per the document. We woult setup IAM for Airflow to have access to Secrets Manger and S3.</p>
+</li>
+</ul>
+<h2>Requirements.txt</h2>
+<p>I made one mistake and it took nme a few hours to figure out the mistake I made. We would need to know the version of Airflow we are using and know the contrains ont he dependencies we would need to point to.
+I read the <a href="https://docs.aws.amazon.com/mwaa/latest/userguide/airflow-versions.html">documentation</a> and used the table to figure out the contraints txt I would need to point to: <a href="https://raw.githubusercontent.com/apache/airflow/constraints-2.9.2/constraints-3.11.txt">https://raw.githubusercontent.com/apache/airflow/constraints-2.9.2/constraints-3.11.txt</a></p>
+<p>Below is the requirements.txt which worked for me.</p>
+<pre><code>--constraint &quot;https://raw.githubusercontent.com/apache/airflow/constraints-2.9.2/constraints-3.11.txt&quot;
+snowflake-connector-python
+snowflake-sqlalchemy
+apache-airflow-providers-snowflake
+apache-airflow-providers-amazon
+</code></pre>
+<blockquote>
+<p>Note:There are webservers logs which are very useful</p>
+</blockquote>
+<h1>Development</h1>
+<h2>Secrets Manager</h2>
+<p><img src="https://github.com/user-attachments/assets/01afc623-009d-4a3e-806c-8cfd95f622fe" alt="image"></p>
+<h1>DAG:</h1>
+<h2>To move setup and test a connection</h2>
+<p><img src="https://github.com/user-attachments/assets/d48931ab-364b-46f7-bd99-aaf6fd02acb4" alt="image"></p>
+<p>This DAG which gets created when we upload the python file into the DAG folder.</p>
+<p>This DAG connects to the secret manager, established and saves a connection to snowflake which can be reused by other dags and most finally tests the connection.</p>
+<h3>Airflow variables</h3>
+<p>We can set enviroment variables which can be access runtime by the DAGs
+<img src="https://github.com/user-attachments/assets/f73d9308-d1b8-482e-ae6c-778e29736058" alt="image"></p>
+<h3>Connecting to snowflake via Secrets Manager</h3>
+<p>I have added comments.</p>
+<pre><code class="language-python"># Name of connection ID that will be configured in MWAA
+snowflake_conn_id = 'snowflake_conn_accountadmin'
+
+def add_snowflake_connection_callable(**context):
+    ### Set up Secrets Manager and retrieve variables
+    logger.info(&quot;Setting up Secrets Manager and retrieving variables.&quot;)
+    ### hook to the secret manager
+    hook = AwsBaseHook(client_type='secretsmanager')
+    ### client of the secret manager based on the region
+    client = hook.get_client_type(region_name=secret_key_region)
+    ### secret based on the secret key
+    response = client.get_secret_value(SecretId=sm_secretId_name)
+    myConnSecretString = response[&quot;SecretString&quot;]
+    secrets = json.loads(myConnSecretString)
+    # Only for inital debugging I kept the secrets on to ensure we read it correctly
+    # logger.info(f&quot;Retrieved secrets: {secrets}&quot;)
+</code></pre>
+<h3>Setting up a connection with snowflake</h3>
+<h3>Set up Snowflake connection</h3>
+<p>connection: Connection = Connection(
+conn_id=snowflake_conn_id,
+conn_type=“snowflake”,
+host=secrets[‘host’],
+login=secrets[‘user’],
+password=secrets[‘password’],
+schema=secrets[‘schema’],
+extra=json.dumps({
+“extra__snowflake__account”: secrets[‘account’],
+“extra__snowflake__database”: secrets[‘database’],
+“extra__snowflake__role”: secrets[‘role’],
+“extra__snowflake__warehouse”: secrets[‘warehouse’]
+})
+)</p>
+<p><img src="https://github.com/user-attachments/assets/7b73f6f9-7e40-418c-9a34-60e08cc70ce3" alt="image"></p>
+<p>Copy the URL from the above location to get the account and host: <a href="https://abc12345.snowflakecomputing.com">https://abc12345.snowflakecomputing.com</a></p>
+<ul>
+<li>abc12345: Account</li>
+<li><a href="http://abc12345.snowflakecomputing.com">abc12345.snowflakecomputing.com</a>: host</li>
+</ul>
+<h3>Creating a connection and adding it to the conneciton for reuse</h3>
+<pre><code class="language-python">session = settings.Session()
+    db_connection: Connection = session.query(Connection).filter(Connection.conn_id == snowflake_conn_id).first()
+    
+    if db_connection is None:
+        logger.info(f&quot;Adding connection: {snowflake_conn_id}&quot;)
+        session.add(connection)
+        session.commit()
+    else:
+        logger.info(f&quot;Connection: {snowflake_conn_id} already exists.&quot;)
+</code></pre>
+<p><img src="https://github.com/user-attachments/assets/9b8363ac-7b5f-486a-8118-7efc36c7e9d8" alt="image"></p>
+<p>Note: Since this gets cached, we would need to ensure that we delete it so it can get recreated. There is a way which we can refresh this, but I did not have the time to figure it out.</p>
+<h1>The DAGS</h1>
+<pre><code class="language-python">with DAG(
+        dag_id='snowflake_kfnstudy_play_dag1',
+        default_args=default_args,
+        dagrun_timeout=timedelta(hours=2),
+        start_date=days_ago(1),
+        tags=['Snowflake', 'KFNSTUDY', 'DAG1'],
+        schedule_interval=None
+) as dag:
+    add_connection = PythonOperator(
+        task_id=&quot;add_snowflake_connection&quot;,
+        python_callable=add_snowflake_connection_callable,
+        provide_context=True
+    )
+
+    delay_python_task = PythonOperator(
+        task_id=&quot;delay_python_task&quot;,
+        python_callable=lambda: time.sleep(10)
+    )
+
+    test_connection = SnowflakeOperator(
+        task_id='test_snowflake_connection',
+        sql=test_query
+    )
+
+add_connection &gt;&gt; delay_python_task &gt;&gt; test_connection
+</code></pre>
+<h3>The Run</h3>
+<p>I had some issues in the begining with the connection which I resolved (Account not correctly defined and the cache)</p>
+<p><img src="https://github.com/user-attachments/assets/0d89401e-956f-425c-a878-008afa06856a" alt="image"></p>
+<p>The logs also indicated there was no issues
+2024-08-01, 22:49:17 UTC] {<a href="http://cursor.py:1149">cursor.py:1149</a>} INFO - Number of results in first chunk: 1
+[2024-08-01, 22:49:17 UTC] {<a href="http://sql.py:487">sql.py:487</a>} INFO - Running statement: select distinct ORGANIZATION_NAME from SNOWFLAKE.ORGANIZATION_USAGE.RATE_SHEET_DAILY;, parameters: None
+[2024-08-01, 22:49:23 UTC] {<a href="http://cursor.py:1149">cursor.py:1149</a>} INFO - Number of results in first chunk: 1
+[2024-08-01, 22:49:23 UTC] {<a href="http://sql.py:496">sql.py:496</a>} INFO - Rows affected: 1
+[2024-08-01, 22:49:23 UTC] {<a href="http://snowflake.py:410">snowflake.py:410</a>} INFO - Rows affected: 1</p>
+<h2>The fun part - The second DAG</h2>
+<p>In this DAG we will run the snowflake command to copy into the table multiple files and also move the files away into a seprate S3 folder via S3 command so that they will not be processed in the next run. Another common patter.</p>
+<h3>loading into snowflake</h3>
+<pre><code class="language-python"># snowflake_conn_id will configure Snowflake oprator to use the connection snowflake_conn_accountadmin 
+# which we had defined in the previous dag
+DEFAULT_ARGS = {
+    'owner': 'airflow',
+    'snowflake_conn_id': 'snowflake_conn_accountadmin',
+    'depends_on_past': False,
+    'start_date': datetime(now.year, now.month, now.day, now.hour),
+    'retries': 3,
+    'retry_delay': timedelta(minutes=1),
+}
+</code></pre>
+<p>The DAG is very simple. It will call the SnowflakeOperator which executes all the sql in the file.</p>
+<pre><code class="language-python">  # load datebase. the sql is saved in the file as indicated below
+    loaddatabase = SnowflakeOperator(
+        task_id='load_database',
+        sql='kfnstudy_snowflake_queries/load_database.sql'
+    )
+</code></pre>
+<p>The file has the below SQLs. Note we do not have to hard code the SQL. We can send paramters for this. Probably will do it in another demo.</p>
+<pre><code class="language-sql">USE DATABASE DB_PRESTAGE;
+USE SCHEMA ERP;
+COPY INTO SALES_ORDERS
+  FROM @KFN_S3_STAGE/sales_orders/ 
+  PATTERN='.*.csv'
+  ON_ERROR = 'skip_file';
+</code></pre>
+<h3>Moving files</h3>
+<pre><code class="language-python">def move_files_s3(src_bucket, src_prefix, dest_bucket, dest_prefix, aws_conn_id='aws_default'):
+    s3 = S3Hook(aws_conn_id=aws_conn_id)
+    
+    try:
+        # List files in source prefix
+        files = s3.list_keys(bucket_name=src_bucket, prefix=src_prefix)
+        if not files:
+            logger.info(f'No files found in {src_bucket}/{src_prefix}')
+            return
+        
+        for file_key in files:
+            src_key = file_key
+            dest_key = file_key.replace(src_prefix, dest_prefix, 1)
+
+            logger.info(f'Moving file from {src_bucket}/{src_key} to {dest_bucket}/{dest_key}')
+            
+            # Copy the file to the destination
+            s3.copy_object(
+                source_bucket_name=src_bucket,
+                source_bucket_key=src_key,
+                dest_bucket_name=dest_bucket,
+                dest_bucket_key=dest_key
+            )
+
+            # Delete the file from the source
+            s3.delete_objects(bucket=src_bucket, keys=src_key)
+            logger.info(f'Deleted file from {src_bucket}/{src_key}')
+    except Exception as e:
+        logger.error(f'Error while moving files: {str(e)}')
+        raise
+</code></pre>
+<h2>The Run</h2>
+<p>There were 2 files which I had placed in the /erp/sales_orders/ folder.</p>
+<p><img src="https://github.com/user-attachments/assets/8c1709fd-282d-4e8e-94cc-7f4ca856fe25" alt="image"></p>
+<p>Snowflake table is laoded with 2 files with 334 rows each.</p>
+<p><img src="https://github.com/user-attachments/assets/ed67f9bc-d121-4675-a0ac-00bce2c269b6" alt="image"></p>
+<p>The files are also moved into another location for arhival.</p>
+<p><img src="https://github.com/user-attachments/assets/cf762b3b-2034-4424-b607-24f3add0eb17" alt="image"></p>
+<h1>Closing Notes</h1>
+<p>I would recommend not to try AIRFLOW without dedicated engineers with this skill. But as a Managed Service doing all the heavy lifiting, I now consider this the superior orchestrator in the market.</p>
+<p>All the best!</p>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

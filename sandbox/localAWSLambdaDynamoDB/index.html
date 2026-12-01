@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local Development: AWS Lambda deployed in Docker with DynamoDB in NoSQLWorkbench — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" aria-current="page">Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/sandbox/">Sandbox</a></p>
+    <h1>Local Development: AWS Lambda deployed in Docker with DynamoDB in NoSQLWorkbench</h1>
+    <p class="article-meta">
+      <span>AWS</span>
+      <span>Application Service</span>
+      <time datetime="2024">March 1, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <h1>Install DynamoDB locally</h1>
+<p>The installables can be found at the aws wbesite:<a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html">https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html</a></p>
+<p>java -Djava.library.path=./DynamoDBLocal_lib -jar DynamoDBLocal.jar -sharedDb</p>
+<p>I had an issue which I will get into with Java Versions. I ensure that DynamoDB will always use Java 22 by running the below commands:</p>
+<p>export JAVA_HOME=$(/usr/libexec/java_home -v 22)
+export PATH=$JAVA_HOME/bin:$PATH</p>
+<h1>Install NOSQL Workbench</h1>
+<p><img src="https://github.com/user-attachments/assets/0cb8b064-e6bf-4f81-8e9b-a2a7ff8d7e23" alt="image"></p>
+<h2>create a table which we can connect to</h2>
+<p><img src="https://github.com/user-attachments/assets/1442ee5f-da7e-4ff4-8dc5-1be5437be7c8" alt="image"></p>
+<h1>create a java maven project</h1>
+<ol>
+<li>The maven project should include libraries for Lamda and DynamoDB Services</li>
+<li>plugins to ensure Java 11 is used [Note: we would need to use Java 11 to compile the lambda function]</li>
+<li>Plugin for Docker to include dependencies</li>
+</ol>
+<pre><code class="language-xml">
+      &lt;project xmlns=&quot;http://maven.apache.org/POM/4.0.0&quot; xmlns:xsi=&quot;http://www.w3.org/2001/XMLSchema-instance&quot; xsi:schemaLocation=&quot;http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd&quot;&gt;
+        &lt;modelVersion&gt;4.0.0&lt;/modelVersion&gt;
+        &lt;groupId&gt;local-lambda-dataservices&lt;/groupId&gt;
+        &lt;artifactId&gt;local-lambda-dataservices&lt;/artifactId&gt;
+       &lt;version&gt;0.0.1-SNAPSHOT&lt;/version&gt;
+         &lt;dependencies&gt;
+              &lt;!-- AWS Lambda Core dependency --&gt;
+              &lt;dependency&gt;
+                  &lt;groupId&gt;com.amazonaws&lt;/groupId&gt;
+                  &lt;artifactId&gt;aws-lambda-java-core&lt;/artifactId&gt;
+                  &lt;version&gt;1.2.1&lt;/version&gt;
+              &lt;/dependency&gt;
+              &lt;dependency&gt;
+      	        &lt;groupId&gt;com.fasterxml.jackson.core&lt;/groupId&gt;
+      	        &lt;artifactId&gt;jackson-databind&lt;/artifactId&gt;
+      	        &lt;version&gt;2.5.3&lt;/version&gt;
+      	&lt;/dependency&gt;
+          &lt;!-- AWS SDK for DynamoDB --&gt;
+          &lt;dependency&gt;
+              &lt;groupId&gt;software.amazon.awssdk&lt;/groupId&gt;
+              &lt;artifactId&gt;dynamodb&lt;/artifactId&gt;
+              &lt;version&gt;2.20.0&lt;/version&gt; &lt;!-- Make sure to use a consistent and recent version --&gt;
+          &lt;/dependency&gt;
+      
+          &lt;!-- AWS SDK Core --&gt;
+          &lt;dependency&gt;
+              &lt;groupId&gt;software.amazon.awssdk&lt;/groupId&gt;
+              &lt;artifactId&gt;sdk-core&lt;/artifactId&gt;
+              &lt;version&gt;2.20.0&lt;/version&gt; &lt;!-- Ensure this version matches the DynamoDB SDK --&gt;
+          &lt;/dependency&gt;
+      
+          &lt;!-- AWS SDK for HTTP URL connection client --&gt;
+          &lt;dependency&gt;
+              &lt;groupId&gt;software.amazon.awssdk&lt;/groupId&gt;
+              &lt;artifactId&gt;url-connection-client&lt;/artifactId&gt;
+              &lt;version&gt;2.20.0&lt;/version&gt;
+          &lt;/dependency&gt;
+      
+          &lt;!-- Jackson dependency for JSON processing (sometimes needed if using older Java versions) --&gt;
+          &lt;dependency&gt;
+              &lt;groupId&gt;com.fasterxml.jackson.core&lt;/groupId&gt;
+              &lt;artifactId&gt;jackson-databind&lt;/artifactId&gt;
+              &lt;version&gt;2.14.0&lt;/version&gt;
+          &lt;/dependency&gt;
+          &lt;/dependencies&gt;
+          &lt;properties&gt;
+          &lt;maven.compiler.source&gt;11&lt;/maven.compiler.source&gt;
+          &lt;maven.compiler.target&gt;11&lt;/maven.compiler.target&gt;
+      &lt;/properties&gt;
+        &lt;build&gt;
+          &lt;sourceDirectory&gt;var/task/&lt;/sourceDirectory&gt;
+          &lt;plugins&gt;
+      	    &lt;plugin&gt;
+      	       &lt;groupId&gt;org.apache.maven.plugins&lt;/groupId&gt;
+      	       &lt;artifactId&gt;maven-dependency-plugin&lt;/artifactId&gt;
+      	       &lt;version&gt;3.1.2&lt;/version&gt;
+      	       &lt;executions&gt;
+      	         &lt;execution&gt;
+      	           &lt;id&gt;copy-dependencies&lt;/id&gt;
+      	           &lt;phase&gt;package&lt;/phase&gt;
+      	           &lt;goals&gt;
+      	             &lt;goal&gt;copy-dependencies&lt;/goal&gt;
+      	           &lt;/goals&gt;
+      	            &lt;configuration&gt;
+                      &lt;source&gt;11&lt;/source&gt; &lt;!-- Set source compatibility to Java 11 --&gt;
+                      &lt;target&gt;11&lt;/target&gt; &lt;!-- Set target compatibility to Java 11 --&gt;
+                  &lt;/configuration&gt;
+      
+      	         &lt;/execution&gt;
+      	       &lt;/executions&gt;
+      	     &lt;/plugin&gt;
+          &lt;/plugins&gt;
+        &lt;/build&gt;
+      &lt;/project&gt;
+</code></pre>
+<h1>Connecting Java Client to Local DynamoDB</h1>
+<pre><code class="language-java">package com.kfn.study;
+
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.HashMap;
+import java.util.Map;
+
+import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
+import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
+import software.amazon.awssdk.services.dynamodb.model.PutItemRequest;
+
+public class DynamoDBClient {
+	private static final String LOCAL_DYNAMODB_ENDPOINT = &quot;http://host.docker.internal:8000&quot;;
+
+	public static DynamoDbClient createClient() throws URISyntaxException {
+
+		// Set up the DynamoDB client to point to the local DynamoDB instance
+		DynamoDbClient dynamoDbClient = DynamoDbClient.builder().region(Region.US_WEST_2) // Region is ignored in local
+																							// dynamo
+				.endpointOverride(new URI(LOCAL_DYNAMODB_ENDPOINT)) // Point to local DynamoDB
+				.httpClient(UrlConnectionHttpClient.create()) // Use UrlConnectionHttpClient
+				.build();
+		System.out.println(&quot;established connection&quot;);
+		return dynamoDbClient;
+
+	}
+
+	public void insertData(String name) {
+		try {
+			Map&lt;String, AttributeValue&gt; item = new HashMap&lt;&gt;();
+			// primary key
+			item.put(&quot;DBPK&quot;, AttributeValue.builder().s(&quot;ENTITY#&quot; + name).build());
+			// sort key
+			item.put(&quot;DBSK&quot;, AttributeValue.builder().s(&quot;ENTITY#&quot; + name).build());
+			// attribute
+			item.put(&quot;name&quot;, AttributeValue.builder().s(&quot;Kris Nunes&quot;).build());
+
+			PutItemRequest request = PutItemRequest.builder().tableName(&quot;HelloDynamoDB&quot;).item(item).build();
+
+			createClient().putItem(request);
+
+		} catch (Exception e) {
+			// TODO Auto-generated catch block
+
+		}
+
+	}
+
+}
+</code></pre>
+<h1>Lambda Request Handler</h1>
+<blockquote>
+<p>We will call the below POST invocation which will define as 3 properties. httpMethod, path and body</p>
+</blockquote>
+<p>curl -XPOST “<a href="http://localhost:9000/2015-03-31/functions/function/invocations">http://localhost:9000/2015-03-31/functions/function/invocations</a>” <br>
+-d ‘{
+“httpMethod”: “POST”,
+“path”: “/Entity”,
+“body”: “{&quot;name&quot;:&quot;KFNEntity&quot;}”
+}’</p>
+<p>The Java Lambda RequestHandler</p>
+<pre><code class="language-java">package com.kfn.study;
+
+import java.util.Map;
+
+import com.amazonaws.services.lambda.runtime.Context;
+import com.amazonaws.services.lambda.runtime.RequestHandler;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonMappingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+public class LambdaHandler implements RequestHandler&lt;Map&lt;String, Object&gt;, String&gt; {
+
+	private final ObjectMapper objectMapper = new ObjectMapper(); // Jackson for JSON parsing
+
+	@Override
+	public String handleRequest(Map&lt;String, Object&gt; event, Context context) {
+		// Get HTTP method and path
+		String httpMethod = (String) event.get(&quot;httpMethod&quot;);
+		String path = (String) event.get(&quot;path&quot;);
+		System.out.println(httpMethod);
+		System.out.println(path);
+
+		// Dispatch based on path and method
+		switch (path) {
+		case &quot;/Entity&quot;:
+			return hanEntityRequest(httpMethod, event);
+		case &quot;/People&quot;:
+			return &quot;Unsupported path: &quot; + path;
+		default:
+			return &quot;Unsupported path: &quot; + path;
+		}
+	}
+
+	// Handler for /Customer
+	private String hanEntityRequest(String method, Map&lt;String, Object&gt; event) {
+		switch (method) {
+		case &quot;GET&quot;:
+
+			return &quot;Fetching customer details&quot;;
+		case &quot;POST&quot;:
+			// Extract and process the request body for POST
+			String body = (String) event.get(&quot;body&quot;);
+			// Assuming the payload is a JSON object with fields
+
+			try {
+				Map&lt;String, String&gt; bodyMap = objectMapper.readValue(body, Map.class);
+				String name = bodyMap.get(&quot;name&quot;);
+				DynamoDBClient client = new DynamoDBClient();
+				client.insertData(name);
+			} catch (JsonMappingException e) {
+				// TODO Auto-generated catch block
+				e.printStackTrace();
+			} catch (JsonProcessingException e) {
+				// TODO Auto-generated catch block
+				e.printStackTrace();
+			}
+
+		default:
+			return &quot;Unsupported HTTP method for /Customer&quot;;
+		}
+	}
+}
+</code></pre>
+<h1>Building Lamdda in Docker</h1>
+<h2>Dockerfile</h2>
+<p>Note: we use java 11</p>
+<p>FROM public.ecr.aws/lambda/java:11</p>
+<p># Copy function code and runtime dependencies from Maven layout
+COPY target/classes ${LAMBDA_TASK_ROOT}
+COPY target/dependency/* ${LAMBDA_TASK_ROOT}/lib/</p>
+<p># Set the CMD to your handler (could also be done as a parameter override outside of the Dockerfile)
+CMD [ “com.kfn.study.LambdaHandler::handleRequest” ]</p>
+<h1>Build and run docker</h1>
+<p>Note we need provide dummy AWS_ACCESS_KEY_ID and dummy AWS_SECRET_ACCESS_KEY for lambda to call DynamoDB. not sure why</p>
+<p>mvn clean compile dependency:copy-dependencies -DincludeScope=runtime
+docker build -t java-lambda .<br>
+docker run --rm -p 9000:8080 -e AWS_ACCESS_KEY_ID=dummyAccessKey -e AWS_SECRET_ACCESS_KEY=dummySecretKey java-lambda</p>
+<p><img src="https://github.com/user-attachments/assets/f446bf72-3a47-4d13-9e9b-582ae44993be" alt="image"></p>
+<h1>Running the Lambda Funciton</h1>
+<p><img src="https://github.com/user-attachments/assets/c818ba32-a4ce-46a8-b476-e2a51c6406f7" alt="image"></p>
+<p><img src="https://github.com/user-attachments/assets/4f3f1c5d-f30b-471c-94ad-d81ecc875363" alt="image"></p>
+<p>An insert is made in the DynamoDB database</p>
+<p><img src="https://github.com/user-attachments/assets/bf81d0cd-0c58-4dc6-9c1e-3741812612df" alt="image"></p>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

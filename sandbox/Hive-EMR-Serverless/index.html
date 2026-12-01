@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hive on EMR Serverless — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" aria-current="page">Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/sandbox/">Sandbox</a></p>
+    <h1>Hive on EMR Serverless</h1>
+    <p class="article-meta">
+      <span>Glue</span>
+      <span>DataLake</span>
+      <time datetime="2024">June 1, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <img width="497" alt="image" src="https://github.com/user-attachments/assets/eb58bbf2-eb10-45c7-8b31-eaf275a298a2">
+<p>AWS EMR Serverless is magic to launch Hive. I remember spending a week mnay years back to get Hive working on my local machine. This is so easy on AWS, it is cheating!</p>
+<h1>Pre-setup</h1>
+<h2>Create EMR Access Role</h2>
+<p>Create IAM role for the EMR using custom trust policies</p>
+<pre><code class="language-json">{
+    &quot;Version&quot;: &quot;2008-10-17&quot;,
+    &quot;Statement&quot;: [
+        {
+            &quot;Sid&quot;: &quot;&quot;,
+            &quot;Effect&quot;: &quot;Allow&quot;,
+            &quot;Principal&quot;: {
+                &quot;Service&quot;: &quot;elasticmapreduce.amazonaws.com&quot;
+            },
+            &quot;Action&quot;: &quot;sts:AssumeRole&quot;
+        }
+    ]
+}
+</code></pre>
+<p>Attach Policies</p>
+<ul>
+<li>AmazonElasticMapReduceEditorsRole</li>
+<li>AmazonS3FullAccess</li>
+</ul>
+<h2>Create EMR Servlerless Execution Role</h2>
+<p>Create a Policy for the role: KFNStudyEMRServlerlessExecutionRolePolicies</p>
+<pre><code class="language-json">{
+    &quot;Version&quot;: &quot;2012-10-17&quot;,
+    &quot;Statement&quot;: [
+        {
+            &quot;Sid&quot;: &quot;ReadAccessForEMRSamples&quot;,
+            &quot;Effect&quot;: &quot;Allow&quot;,
+            &quot;Action&quot;: [
+                &quot;s3:GetObject&quot;,
+                &quot;s3:ListBucket&quot;
+            ],
+            &quot;Resource&quot;: [
+                &quot;arn:aws:s3:::*.elasticmapreduce&quot;,
+                &quot;arn:aws:s3:::*.elasticmapreduce/*&quot;
+            ]
+        },
+        {
+            &quot;Sid&quot;: &quot;FullAccessToOutputBucket&quot;,
+            &quot;Effect&quot;: &quot;Allow&quot;,
+            &quot;Action&quot;: [
+                &quot;s3:PutObject&quot;,
+                &quot;s3:GetObject&quot;,
+                &quot;s3:ListBucket&quot;,
+                &quot;s3:DeleteObject&quot;
+            ],
+            &quot;Resource&quot;: [
+                &quot;arn:aws:s3:::*&quot;,
+                &quot;arn:aws:s3:::*/*&quot;
+            ]
+        },
+        {
+            &quot;Sid&quot;: &quot;GlueCreateAndReadDataCatalog&quot;,
+            &quot;Effect&quot;: &quot;Allow&quot;,
+            &quot;Action&quot;: [
+                &quot;glue:GetDatabase&quot;,
+                &quot;glue:CreateDatabase&quot;,
+                &quot;glue:GetDataBases&quot;,
+                &quot;glue:CreateTable&quot;,
+                &quot;glue:GetTable&quot;,
+                &quot;glue:UpdateTable&quot;,
+                &quot;glue:DeleteTable&quot;,
+                &quot;glue:GetTables&quot;,
+                &quot;glue:GetPartition&quot;,
+                &quot;glue:GetPartitions&quot;,
+                &quot;glue:CreatePartition&quot;,
+                &quot;glue:BatchCreatePartition&quot;,
+                &quot;glue:GetUserDefinedFunctions&quot;
+            ],
+            &quot;Resource&quot;: [
+                &quot;*&quot;
+            ]
+        }
+    ]
+}
+</code></pre>
+<p>Create IAM role using custom trust policie: KFNStudyEMRServlerlessExecutionRole</p>
+<pre><code class="language-json">{
+    &quot;Version&quot;: &quot;2012-10-17&quot;,
+    &quot;Statement&quot;: [
+        {
+            &quot;Effect&quot;: &quot;Allow&quot;,
+            &quot;Principal&quot;: {
+                &quot;Service&quot;: &quot;emr-serverless.amazonaws.com&quot;
+            },
+            &quot;Action&quot;: &quot;sts:AssumeRole&quot;
+        }
+    ]
+}
+</code></pre>
+<h2>Create a bucket for Hive DB</h2>
+<p>Bucket Name: emr-hive-serverless-kfn-study
+Folder: hive/scripts, hive/lake/employee</p>
+<h2>EMR Servless Studio Setup</h2>
+<p>I am creating a default Hive application:
+<img src="https://github.com/user-attachments/assets/5531d1b2-a0dd-4f7e-b7c9-e703c72dd28f" alt="image"></p>
+<h1>Create DB and Insert Data</h1>
+<pre><code class="language-sql">-- create database
+CREATE DATABASE IF NOT EXISTS emrdb;
+
+-- create table; 
+CREATE EXTERNAL TABLE emrdb.employee
+    (
+    `id` 	INT, 	
+    `name` 	STRING,	
+     `salary`   STRING
+    )
+ROW FORMAT DELIMITED
+FIELDS TERMINATED BY ','
+STORED AS TEXTFILE
+LOCATION 's3://emr-hive-serverless-kfn-study/inputdata/'
+TBLPROPERTIES ('skip.header.line.count'='1')
+;
+</code></pre>
+<p>The DB Scripts are saved in a folder which needs to be defined in the job.
+<img src="https://github.com/user-attachments/assets/8e554f8d-21df-4a70-b4a5-392f82705175" alt="image"></p>
+<h1>Sample data</h1>
+<p>Updaded data in the above location: s3://emr-hive-serverless-kfn-study/inputdata/</p>
+<p><img src="https://github.com/user-attachments/assets/828b4d29-991d-4430-b6f0-43bd6c7ef63b" alt="image"></p>
+<h1>Create a job</h1>
+<ol>
+<li>Attach the execution role we had created.</li>
+<li>Provide the job configuration</li>
+</ol>
+<pre><code class="language-json">{
+    &quot;applicationConfiguration&quot;: [
+        {
+            &quot;classification&quot;: &quot;hive-site&quot;,
+            &quot;configurations&quot;: [],
+            &quot;properties&quot;: {
+                &quot;hive.exec.scratchdir&quot;: &quot;s3://emr-hive-serverless-kfn-study/hive/datalake/employee/scratch&quot;,
+                &quot;hive.metastore.warehouse.dir&quot;: &quot;s3://emr-hive-serverless-kfn-study/hive/datalake/employee/data&quot;
+            }
+        }
+    ],
+    &quot;monitoringConfiguration&quot;: {}
+}
+</code></pre>
+<p><img src="https://github.com/user-attachments/assets/0f071377-0481-458a-9d63-1746cfc75175" alt="image"></p>
+<h1>Validate Job</h1>
+<p>Validating the data in the S3.
+<img src="https://github.com/user-attachments/assets/64f8d258-a498-47ea-b74d-7a2a6ae8412c" alt="image"></p>
+<p>The Table is available in AWS Glue
+<img src="https://github.com/user-attachments/assets/54f74020-8bd6-4962-a436-3e9aa01e831f" alt="image"></p>
+<p>The data can additionally queried in Athena
+<img src="https://github.com/user-attachments/assets/b56f25dd-57b3-4b73-9ef8-6e668bb48d9d" alt="image"></p>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

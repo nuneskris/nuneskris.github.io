@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data Fabric simply explained — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" aria-current="page">Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/foundation/">Foundation</a></p>
+    <h1>Data Fabric simply explained</h1>
+    <p class="article-meta">
+      
+      
+      <time datetime="2024">February 17, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <h2>Integrated Data for a Data Fabric</h2>
+<p><em><strong>What?</strong></em> Enterprise wide consisted data management design.
+<em><strong>Why?</strong></em> Reduce the time to deliver data integration and interoperability
+<em><strong>How?</strong></em> Through metadata.</p>
+<p>Gartner has been pushing this for a while and I have condensed 2 key points in their own words.</p>
+<blockquote>
+<p><em>A data fabric maps data residing in disparate applications (within the underlying data stores, regardless of the original deployment designs and locations) and makes them ready for business exploration.</em></p>
+</blockquote>
+<blockquote>
+<p><em>A data fabric utilizes continuous analytics over existing, discoverable and inferenced metadata assets to support the design, deployment and utilization of integrated and reusable data across all environments, including hybrid and multi-cloud platforms.</em></p>
+</blockquote>
+<h2>My Solution for Mapping disperate data which is ready for exploration.</h2>
+<p>At its core, I believe data fabric aims to <em><strong>reduce the time needed to integrate data</strong></em>. Data warehouses integrate data from various sources to provide a unified view for analysis, with approaches such as Inmon, Kimball, Data Lake, Lakehouse, and Logical Data Warehouse attempting to achieve this goal. Data fabric leverages metadata on logical data to accomplish this integration more efficiently. I led the development of the architecture and platform for a very large program that adopted data fabric as its data strategy. Below are the data management capabilities required to achieve this.</p>
+<ol>
+<li><em>Describe</em> what the data is. To effectively manage and integrate data, we need a Unified Data Model. This model consolidates commonalities and accommodates exclusivities, providing a comprehensive and inclusive framework for our data. Modern data catalogs excel at managing data models through automation, streamlining this process significantly.</li>
+</ol>
+<blockquote>
+<p>Implementation Tip: The key is knowing what level of detail is sufficient. Overmodeling can cause initiatives to lose momentum and become overly complex. I’ve observed many projects falter at this stage due to excessive modeling. It’s essential to strike a balance, ensuring the data model is detailed enough to be useful but not so intricate that it hinders progress.</p>
+</blockquote>
+<ol start="2">
+<li><em>Organize</em> Unified Data for each data type (e.g., Product, Customer, Purchase Requisition) by merging fragmented data sources into one logical data set based on a unified data model. This process ensures that data is transformed into a cohesive and consistent format. For each data type, there should be one source of truth, meaning all data within an organization is harmonized and can be accessed and analyzed seamlessly. This approach eliminates data silos and provides a clear, unified view of each data type, facilitating more accurate analysis and decision-making.</li>
+</ol>
+<blockquote>
+<p>Implemetation Tip: Implement Registry Master Data Management and unify data marts for operational data to serve specific business functions with consolidated, high-quality data.</p>
+</blockquote>
+<ol start="3">
+<li><em>Share</em> data via a Uniform Interfaces: Data across the enterprise needs to be accessed via a uniform interface, which defines a consistent and standardized way for consumers and publishers of data to interact with each other. This consistency simplifies the integration architecture, making it easier to understand and use, and promoting scalability and evolvability. For sharing data within logical data marts, Parquet is often the preferred format due to its columnar storage, compression, and schema evolution capabilities.</li>
+</ol>
+<blockquote>
+<p>Implementation Tip: Consider RESTful (Representational State Transfer) interfaces with <em><strong>Resource Identification</strong></em> in Requests (URIs) which are aligned with entities within the unified data model, <em><strong>Self-descriptive</strong></em> Messages which includes enough information to describe how to process the data and Hypermedia to integrate with other data.</p>
+</blockquote>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

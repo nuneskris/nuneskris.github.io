@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Snowflake: AWS S3 Loading 22222222222 — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" aria-current="page">Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/sandbox/">Sandbox</a></p>
+    <h1>Snowflake: AWS S3 Loading 22222222222</h1>
+    <p class="article-meta">
+      <span>S3</span>
+      <span>Datawarehouse</span>
+      <time datetime="2026">June 1, 2026</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <img width="354" alt="image" src="/images/teachings/snowflake/snowflakesetup.png"> 
+<p>I had used the Template SQL Worksheet provided by Snowflake with an end to end process to load data from Amazon S3 which I play around with. It worked like a champ. Also used the Snowflake <a href="https://docs.snowflake.com/en/sql-reference/functions/system_validate_storage_integration">documentation</a>.</p>
+<h1>Setup</h1>
+<pre><code class="language-sql">
+/*--
+
+Helpful Snowflake Documentation:
+        1. Bulk Loading from Amazon S3 - https://docs.snowflake.com/en/user-guide/data-load-s3
+        2. https://docs.snowflake.com/en/sql-reference/functions/system_validate_storage_integration
+-*/
+-------------------------------------------------------------------------------------------
+    -- Step 1: To start, let's set the Role and Warehouse context
+        -- USE ROLE: https://docs.snowflake.com/en/sql-reference/sql/use-role
+        -- USE WAREHOUSE: https://docs.snowflake.com/en/sql-reference/sql/use-warehouse
+-------------------------------------------------------------------------------------------
+
+--&gt; To run a single query, place your cursor in the query editor and select the Run button (⌘-Return).
+--&gt; To run the entire worksheet, select 'Run All' from the dropdown next to the Run button (⌘-Shift-Return).
+
+---&gt; set Role Context
+USE ROLE accountadmin;
+
+---&gt; set Warehouse Context
+USE WAREHOUSE compute_wh;
+-------------------------------------------------------------------------------------------
+    -- Step 2: Create Database
+        -- CREATE DATABASE: https://docs.snowflake.com/en/sql-reference/sql/create-database
+-------------------------------------------------------------------------------------------
+---&gt; create the Database
+CREATE  OR REPLACE  DATABASE  db_prestage;
+-------------------------------------------------------------------------------------------
+    -- Step 3: Create Schema
+        -- CREATE SCHEMA: https://docs.snowflake.com/en/sql-reference/sql/create-schema
+-------------------------------------------------------------------------------------------
+---&gt; create the Schema
+CREATE SCHEMA IF NOT EXISTS db_prestage.ERP
+   COMMENT = 'Loading data from S3' ;
+-------------------------------------------------------------------------------------------
+    -- Step 4: Create Table
+        -- CREATE TABLE: https://docs.snowflake.com/en/sql-reference/sql/create-table
+-------------------------------------------------------------------------------------------
+---&gt; create the Table
+CREATE  TABLE  IF NOT EXISTS  db_prestage.ERP.business_partners
+    (
+   PARTNERID INTEGER,
+    PARTNERROLE INTEGER,
+    EMAILADDRESS varchar,
+    PHONENUMBER INTEGER,
+    FAXNUMBER varchar,
+    WEBADDRESS varchar,
+    ADDRESSID INTEGER,
+    COMPANYNAME varchar,
+    LEGALFORM varchar,
+    CREATEDBY INTEGER,
+    CREATEDAT INTEGER,
+    CHANGEDBY INTEGER,
+    CHANGEDAT INTEGER,
+    CURRENCY varchar
+    --&gt; supported types: https://docs.snowflake.com/en/sql-reference/intro-summary-data-types.html
+    )
+    COMMENT = 'Creating a table';
+
+---&gt; query the empty Table
+SELECT * FROM db_prestage.ERP.business_partners;
+</code></pre>
+<p>Follow the instructions which was strainght forward. This was the IAM JSON policy which I had created and worked for me.</p>
+<pre><code class="language-{">    &quot;Version&quot;: &quot;2012-10-17&quot;,
+    &quot;Statement&quot;: [
+        {
+            &quot;Effect&quot;: &quot;Allow&quot;,
+            &quot;Action&quot;: [
+                &quot;s3:PutObject&quot;,
+                &quot;s3:GetObject&quot;,
+                &quot;s3:GetObjectVersion&quot;,
+                &quot;s3:DeleteObject&quot;,
+                &quot;s3:DeleteObjectVersion&quot;
+            ],
+            &quot;Resource&quot;: &quot;arn:aws:s3:::com-kfn-landing-s3storage-play-erp/erp/*&quot;
+        },
+        {
+            &quot;Effect&quot;: &quot;Allow&quot;,
+            &quot;Action&quot;: [
+                &quot;s3:ListBucket&quot;,
+                &quot;s3:GetBucketLocation&quot;
+            ],
+            &quot;Resource&quot;: &quot;arn:aws:s3:::com-kfn-landing-s3storage-play-erp&quot;,
+            &quot;Condition&quot;: {
+                &quot;StringLike&quot;: {
+                    &quot;s3:prefix&quot;: [
+                        &quot;erp/*&quot;
+                    ]
+                }
+            }
+        }
+    ]
+}
+</code></pre>
+<h1>Create a Snowflake Integration</h1>
+<pre><code class="language-sql">-------------------------------------------------------------------------------------------
+    -- Step 5: Create Storage Integrations
+        -- CREATE STORAGE INTEGRATION: https://docs.snowflake.com/en/sql-reference/sql/create-storage-integration
+-------------------------------------------------------------------------------------------
+
+    /*--
+      A Storage Integration is a Snowflake object that stores a generated identity and access management
+      (IAM) entity for your external cloud storage, along with an optional set of allowed or blocked storage locations
+      (Amazon S3, Google Cloud Storage, or Microsoft Azure).
+    --*/
+
+---&gt; Create the Amazon S3 Storage Integration
+    -- Configuring a Snowflake Storage Integration to Access Amazon S3: https://docs.snowflake.com/en/user-guide/data-load-s3-config-storage-integration
+
+CREATE  OR REPLACE STORAGE INTEGRATION kfn_s3_integration
+  TYPE = EXTERNAL_STAGE
+  STORAGE_PROVIDER = 'S3'
+  STORAGE_AWS_ROLE_ARN = 'arn:aws:iam::573981122510:role/SnowflakeS3ReadRole'
+  ENABLED = TRUE
+  STORAGE_ALLOWED_LOCATIONS = ('s3://com-kfn-landing-s3storage-play-erp/erp/' )
+ ;
+
+    /*--
+      Execute the command below to retrieve the ARN and External ID for the AWS IAM user that was created automatically for your Snowflake account.
+      You’ll use these values to configure permissions for Snowflake in your AWS Management Console:
+          https://docs.snowflake.com/en/user-guide/data-load-s3-config-storage-integration#step-5-grant-the-iam-user-permissions-to-access-bucket-objects
+    --*/
+
+DESCRIBE INTEGRATION kfn_s3_integration;
+</code></pre>
+<img width="848" alt="image" src="https://github.com/user-attachments/assets/e1840c98-3a4a-456e-bf7f-c922c93c51d3">
+<pre><code class="language-sql">SHOW STORAGE INTEGRATIONS;
+</code></pre>
+<p><img src="https://github.com/user-attachments/assets/b336661d-5e8c-4c30-8b24-5d6ab53bf5e7" alt="image"></p>
+<h1>upload data into the bucket</h1>
+<p><img src="https://github.com/user-attachments/assets/4a787425-12a1-4b33-bf10-5ebbea50c1c4" alt="image"></p>
+<h1>Create a stage</h1>
+<pre><code class="language-sql">
+-------------------------------------------------------------------------------------------
+    -- Step 6: Create Stage Objects
+-------------------------------------------------------------------------------------------
+
+    /*--
+      A stage specifies where data files are stored (i.e. &quot;staged&quot;) so that the data in the files
+      can be loaded into a table.
+    --*/
+
+---&gt; Create the Amazon S3 Stage
+    -- Creating an S3 Stage: https://docs.snowflake.com/en/user-guide/data-load-s3-create-stage
+    
+create stage kfn_s3_stage
+ storage_integration = kfn_s3_integration
+ url = 's3://com-kfn-landing-s3storage-play-erp/erp/'
+ ;
+
+---&gt; View our Stages
+    -- SHOW STAGES: https://docs.snowflake.com/en/sql-reference/sql/show-stages
+</code></pre>
+<p><img src="https://github.com/user-attachments/assets/1bfba479-9435-4cd1-b7bc-c7ba01530305" alt="image"></p>
+<pre><code class="language-sql">list @kfn_s3_stage;
+</code></pre>
+<p><img src="https://github.com/user-attachments/assets/b0f954fd-1460-4824-b560-39f9a43fd4e4" alt="image"></p>
+<h1>Load Data</h1>
+<pre><code class="language-sql">-------------------------------------------------------------------------------------------
+    -- Step 7: Load Data from Stages
+-------------------------------------------------------------------------------------------
+
+---&gt; Load data from the Amazon S3 Stage into the Table
+    -- Copying Data from an S3 Stage: https://docs.snowflake.com/en/user-guide/data-load-s3-copy
+    -- COPY INTO &lt;table&gt;: https://docs.snowflake.com/en/sql-reference/sql/copy-into-table
+
+COPY INTO db_prestage.ERP.business_partners
+  FROM @kfn_s3_stage
+    FILES = ( 'BusinessPartners.csv' ) 
+ file_format = (type = csv skip_header = 1 field_delimiter = ',');
+
+-------------------------------------------------------------------------------------------
+    -- Step 8: Start querying your Data!
+-------------------------------------------------------------------------------------------
+
+---&gt; Great job! You just successfully loaded data from your cloud provider into a Snowflake table
+---&gt; through an external stage. You can now start querying or analyzing the data.
+
+SELECT * FROM db_prestage.ERP.business_partners;
+</code></pre>
+<p><img src="https://github.com/user-attachments/assets/c60bdac3-28ba-4cb5-bc6f-3be2e7183751" alt="image"></p>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Extract: Batch Transfer From Onprem To Cloud (GCP) — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" aria-current="page">Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/engineering/">Engineering</a></p>
+    <h1>Extract: Batch Transfer From Onprem To Cloud (GCP)</h1>
+    <p class="article-meta">
+      
+      
+      <time datetime="2024">June 29, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <img width="600" alt="image" src="/images/talks/BatchTransferCron.png">
+<p>Typicall workloads begin with flatfiles which are extracted from the source system which are either in CSV or Parquet. We will require to transfer these files into the cloud. The solution is very straight forward</p>
+<ul>
+<li>Python gcloud sdk to upload the files</li>
+<li>Cron job to schedule the job</li>
+</ul>
+<p>However, many would say that this solution is not enterprise grade. I will use the architecture pillars and enhance the subsytems to deliver a system which is secure, reliable, performant and cost optimized while conforming to operational excelence standards.</p>
+<h1>1. Automation and Scheduling</h1>
+<p>We need a mechanism which can be easily be scheduled. We are basically trying to not rely on complex orchestration tools which either need to be deployed on-prem or struggle with a solution which needs to get across the cloud network into the on-prem which can be a nightmare with threat controls.</p>
+<p>Cron is a tried and tested option to schedule jobs. With proper documentation and maintenance, it can be a very reliable solution.</p>
+<p><img src="https://github.com/user-attachments/assets/3b1349f8-1a24-49c4-9738-b3e3eccad443" alt="image"></p>
+<h4>First we would need to find the correct Python path</h4>
+<pre><code class="language-console">which python3
+</code></pre>
+<h4>Edit the crontab</h4>
+<p>We would need to edit and add the schedule to the crontab</p>
+<pre><code class="language-console">crontab -e
+</code></pre>
+<h4>Update the cron job entry with the correct Python path</h4>
+<pre><code class="language-console">*/5 * * * * /&lt;path to python&gt;/python3 /&lt;path to code&gt;/upload_to_gcs_scheduler.py &gt;&gt; /&lt;path to log&gt;/upload_to_gcs_scheduler.log 2&gt;&amp;1
+</code></pre>
+<h4>We can verify the cron job</h4>
+<pre><code class="language-console">    crontab -l
+</code></pre>
+<img width="1020" alt="image" src="https://github.com/user-attachments/assets/5d17d42e-67ce-414c-9eed-e5723edb8831">
+<h1>2. Logging</h1>
+<p>An often forgotten aspect of substems which support the pipeline is the logging. Since we have complete control on the susbystem, we can customize logging based on our needs. Python supports simple solution for loggig.</p>
+<pre><code class="language-python">import logging
+.
+.
+# Setup logging
+logging.basicConfig(filename='/Users/xxxxx/DataEngineering/ETL/Collect/Ingest/GCPUtilCopy/logfile.log',
+                    level=logging.INFO,
+                    format='%(asctime)s %(levelname)s %(message)s')
+.
+.
+# logging
+logging.info(f&quot;INFO: {datetime.now().strftime('%Y%m%d%H%M%S')}: File {local_file_path} uploaded to {destination_blob_name}&quot;)
+</code></pre>
+<p><img src="https://github.com/user-attachments/assets/f84321ef-7c82-4897-b4b1-2643047be4a4" alt="image"></p>
+<p>If there is a need to pesist the logs in a more robus soltuion, we could publish these messages to the cloud via pub/sub.</p>
+<h1>3. Pub/Sub Notification</h1>
+<p>We can publish logs to Cloud Pub/Sub and leverage cloud storage persist, logging and monitoring capabilities to build the needed reliability. Below are the typical logs which we would need to publish.</p>
+<ol>
+<li>
+<p>Job Started
+<img src="https://github.com/user-attachments/assets/64a8860c-1dfe-4281-8e19-e907b2e8e425" alt="image"></p>
+</li>
+<li>
+<p>Job Info Logs
+<img src="https://github.com/user-attachments/assets/d32f31ab-e678-4097-af6c-317a0c872f5b" alt="image"></p>
+</li>
+<li>
+<p>Job Complete
+<img src="https://github.com/user-attachments/assets/c02bd344-f80f-4547-963c-9f777b836721" alt="image"></p>
+</li>
+<li>
+<p>Job Error
+<img src="https://github.com/user-attachments/assets/b012010c-302d-4b16-987d-2789739c8284" alt="image"></p>
+</li>
+</ol>
+<p><img src="https://github.com/user-attachments/assets/3d27dca3-0e91-47c7-8a27-f99e3cbd7bcb" alt="image"></p>
+<p>I have a <a href="https://nuneskris.github.io/sandbox/GCloudSDK-Storage-PubSub">demo on how to publish notificaitons to Pub/Sub from an on-prem client</a>.</p>
+<p>I have another <a href="https://nuneskris.github.io/sandbox/GCP-Onprem-PubSub-CF-Monitoring">demo: Building Reliability in On-prem Data Upload Jobs Through Log Monitoring</a> on how to monitor message using Cloud Function for Cloud Logging and use Cloud Monitoring for Alerting, Notification and Incident Management</p>
+<h1>4. Retry Logic</h1>
+<p>Implementing retry logic within the Python script to handle transient errors is straight forward. This can be done using libraries like tenacity for retries.
+<strong><strong>Retry logic for sending Notificaiton on the the job</strong></strong></p>
+<pre><code class="language-python"># retry after 5 mins, 5 times.
+@tenacity.retry(wait=tenacity.wait_fixed(60), stop=tenacity.stop_after_attempt(5))
+def publish_message(project_id, topic_id, message):
+</code></pre>
+<p>Testing the retry logic by turning of the internet. There is a pause for 5 mins and retries. It was able to successfully send the message on the retry after I turned on the internet.</p>
+<img width="612" alt="image" src="https://github.com/user-attachments/assets/5d0c41e6-7d73-423f-9a66-41ada488cecd">
+<p><strong><strong>Retry logic for Transfer of Data</strong></strong></p>
+<pre><code class="language-python">@tenacity.retry(wait=tenacity.wait_fixed(5), stop=tenacity.stop_after_attempt(5))
+def upload_to_gcs(local_file_path, bucket_name, destination_blob_name, json_credentials_path):
+</code></pre>
+<h1>Run</h1>
+<h3>Parquet Files Loaded in the Onprem extract source location.</h3>
+<p><img src="https://github.com/user-attachments/assets/b0105be3-9ba7-4cf8-8005-95da0838fe8c" alt="image"></p>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

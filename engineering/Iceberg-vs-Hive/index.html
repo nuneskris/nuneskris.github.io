@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Table Formats Comparison Demo — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" aria-current="page">Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/engineering/">Engineering</a></p>
+    <h1>Table Formats Comparison Demo</h1>
+    <p class="article-meta">
+      
+      
+      <time datetime="2024">June 30, 2024</time>
+    </p>
+    
+  </header>
+  <div class="prose">
+    <img width="577" alt="image" src="https://github.com/user-attachments/assets/097d29af-2355-4b6d-a272-3f4d39b3e95e">
+<ul>
+<li>Note: I have a detailed demo on <a href="https://nuneskris.github.io/sandbox/LakeHouse-Play-Table-Iceberg-ETL">Spark ETL on Iceberg</a> on this very topic.</li>
+<li>Note: I have a demo simple demo on launching <a href="https://nuneskris.github.io/sandbox/Hive-EMR-Serverless">Hive on AWS EMR Serverless</a>.</li>
+</ul>
+<h1>Schema Evolution</h1>
+<p>Our analytics systems are built iteratively and very often we start with a base model and then refine/expand the model in subsequently. Schema evolution refers to the capability to adapt to changes in the schema (structure) of the data over time. This includes adding, deleting, or modifying columns in a table without requiring a complete rewrite of the table or data loss.</p>
+<h2>How did we evolve Schema in Hive?</h2>
+<p>Schema changes can be more cumbersome and often require full table rewrites or manual schema migration steps.</p>
+<p>Lets start with the table employee where age is an INT</p>
+<pre><code class="language-sql">CREATE TABLE employee (
+  id INT,
+  name STRING,
+  age INT,
+  salary FLOAT
+) STORED AS PARQUET;
+-- Insert data
+INSERT INTO employee VALUES (1, 'Kris', 42), (2, 'Hamlet', 25);
+</code></pre>
+<p>Lets say we want to change employee age from INT to BIGINT.</p>
+<h3>Step 1: Create a new table</h3>
+<pre><code class="language-sql">CREATE TABLE employee_temp (
+  id INT,
+  name STRING,
+  age BIGINT, -- Changed from INT to BIGINT
+  salary FLOAT
+) STORED AS PARQUET;
+</code></pre>
+<h3>Step 2: Insert Data with Type Casting:</h3>
+<pre><code class="language-sql">INSERT INTO employee_temp
+SELECT id, name, CAST(age AS BIGINT), salary
+FROM employee;
+</code></pre>
+<h3>Step 2:  Drop the Original Table and remanem the new temp table</h3>
+<pre><code class="language-sql">DROP TABLE employee;
+ALTER TABLE employee_temp RENAME TO employee;
+</code></pre>
+<h2>How do we evolve Schema in Iceberg?</h2>
+<p>When you change a column type in Iceberg, the new schema version is recorded, and the readers and writers understand how to interpret the data based on the schema version. Here is an example of how to change a column type in Iceberg using PySpark:</p>
+<p>Here’s a similar example where we change the salary column from FLOAT to DOUBLE in an Iceberg table. This process will include creating the table, inserting data, changing the column type, and querying data before and after the change.</p>
+<pre><code class="language-python">from pyspark.sql import SparkSession
+
+spark = SparkSession.builder \
+    .config(&quot;spark.sql.catalog.glue_catalog&quot;, &quot;org.apache.iceberg.spark.SparkCatalog&quot;) \
+    .config(&quot;spark.sql.catalog.glue_catalog.type&quot;, &quot;hadoop&quot;) \
+    .config(&quot;spark.sql.catalog.glue_catalog.warehouse&quot;, &quot;s3://your-bucket/warehouse&quot;) \
+    .getOrCreate()
+
+spark.sql(&quot;&quot;&quot;
+CREATE TABLE glue_catalog.db.employee (
+  id INT,
+  name STRING,
+  age INT,
+  salary FLOAT
+) USING iceberg
+LOCATION 's3://your-bucket/warehouse/employee'
+&quot;&quot;&quot;)
+</code></pre>
+<p>Insert data</p>
+<pre><code class="language-python">spark.sql(&quot;&quot;&quot;
+INSERT INTO glue_catalog.db.employee VALUES
+(1, 'Kris Nunes', 30, 50000.0),
+(2, 'Tom Hardy', 25, 60000.0),
+(3, 'Iris Murdoch', 35, 70000.0)
+&quot;&quot;&quot;)
+
+df_before = spark.sql(&quot;SELECT * FROM glue_catalog.db.employee&quot;)
+df_before.show()
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>id</th>
+<th>name</th>
+<th>age</th>
+<th>salary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Kris Nunes</td>
+<td>30</td>
+<td>50000.0</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Tom Hardy</td>
+<td>25</td>
+<td>60000.0</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Iris Murdoch</td>
+<td>35</td>
+<td>70000.0</td>
+</tr>
+</tbody>
+</table>
+<h3>Simple alter statement will Alter table and its data.</h3>
+<pre><code class="language-python"># Change the column type
+spark.sql(&quot;&quot;&quot;
+ALTER TABLE glue_catalog.db.employee ALTER COLUMN salary TYPE DOUBLE
+&quot;&quot;&quot;)
+</code></pre>
+<p>Now lets test and see what happened.</p>
+<pre><code class="language-python"># Insert more data
+spark.sql(&quot;&quot;&quot;
+INSERT INTO glue_catalog.db.employee VALUES
+(4, 'Mag Atwood', 40, 80000.0),
+(5, 'Paul Scott', 45, 90000.0)
+&quot;&quot;&quot;)
+# Query data after changing the column type
+df_after = spark.sql(&quot;SELECT * FROM glue_catalog.db.employee&quot;)
+df_after.show()
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>id</th>
+<th>name</th>
+<th>age</th>
+<th>salary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Kris Nunes</td>
+<td>30</td>
+<td>50000.0</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Tom Hardy</td>
+<td>25</td>
+<td>60000.0</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Iris Murdoch</td>
+<td>35</td>
+<td>70000.0</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Mag Atwood</td>
+<td>40</td>
+<td>80000.0</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Paul Scott</td>
+<td>45</td>
+<td>90000.0</td>
+</tr>
+</tbody>
+</table>
+<p>As we have seen when the column type is changed, Iceberg updates the schema metadata but does not rewrite the data files. The old data files are read with the old schema, and new data files are written with the new schema. This is possible because Iceberg tracks the schema version for each file, allowing it to handle mixed schema versions seamlessly. Iceberg’s advanced schema evolution capabilities mean that you typically do not need to rewrite the entire table when changing a column type. Instead, Iceberg manages schema changes through metadata updates, ensuring efficient and backward-compatible schema evolution. This is a significant advantage over traditional systems like Hive, where such changes often require costly and time-consuming data rewrites.</p>
+<h1>Time Travel</h1>
+<p>Time Travel in the context of data management refers to the ability to query and access historical versions of data at different points in time. This feature allows users to view the state of data as it was at a specific moment in the past, which is valuable for auditing, debugging, and recovering from accidental changes.</p>
+<p><em><strong>Historical Queries</strong></em> is a ability of Time travel which enables querying data as it existed at a particular snapshot or timestamp. This is useful for understanding changes over time, auditing, and rolling back to a previous state. Data systems that support time travel often take <em><strong>periodic snapshots</strong></em> of the data. Each snapshot represents the state of the data at a specific time, allowing users to access different versions of the data. Time travel is typically implemented by <em><strong>versioning data</strong></em>. Each version corresponds to a snapshot, and users can specify which version to query based on its identifier or timestamp.</p>
+<h3>The usecases are just beyond analytics usecases.</h3>
+<p>The ability supports recovery from errors or unintended changes. If data is modified or deleted by mistake, users can query the previous state and restore the data if needed. It supports auditing by allowing users to review historical changes and understand how the data evolved over time. This is useful for compliance and traceability.</p>
+<h2>An Example</h2>
+<h3>Setup: let us  create an Iceberg table.</h3>
+<pre><code class="language-python">from pyspark.sql import SparkSession
+
+# Initialize Spark session with Iceberg configurations
+spark = SparkSession.builder \
+    .config(&quot;spark.sql.catalog.glue_catalog&quot;, &quot;org.apache.iceberg.spark.SparkCatalog&quot;) \
+    .config(&quot;spark.sql.catalog.glue_catalog.type&quot;, &quot;hadoop&quot;) \
+    .config(&quot;spark.sql.catalog.glue_catalog.warehouse&quot;, &quot;s3://your-bucket/warehouse&quot;) \
+    .getOrCreate()
+
+# Create the Iceberg table
+# Perform some updates
+spark.sql(&quot;&quot;&quot;
+    UPDATE spark_catalog.default.employee
+    SET salary = 2500.0
+    WHERE id = 1
+&quot;&quot;&quot;)
+
+# Insert more data
+spark.sql(&quot;&quot;&quot;
+    INSERT INTO spark_catalog.default.employee VALUES
+    (4, 'David', 3000.0)
+&quot;&quot;&quot;)
+</code></pre>
+<h3>Setup: Query the data in the table.</h3>
+<pre><code class="language-python">df_initial = spark.sql(&quot;SELECT * FROM glue_catalog.db.time_travel_example&quot;)
+df_initial.show()
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>id</th>
+<th>name</th>
+<th>salary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>John Doe</td>
+<td>50000.0</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Jane Smith</td>
+<td>60000.0</td>
+</tr>
+</tbody>
+</table>
+<h3>Test Time Travel: Update Data</h3>
+<pre><code class="language-python">spark.sql(&quot;&quot;&quot;
+UPDATE glue_catalog.db.time_travel_example
+SET salary = 55000.0
+WHERE id = 1
+&quot;&quot;&quot;)
+
+# Insert additional data
+spark.sql(&quot;&quot;&quot;
+INSERT INTO glue_catalog.db.time_travel_example VALUES
+(3, 'Alice Johnson', 70000.0)
+&quot;&quot;&quot;)
+</code></pre>
+<h3>Query Historical Data Using Time Travel</h3>
+<p>Iceberg supports querying historical snapshots of the table. You can use the versionAsOf option to query data as of a specific snapshot version or timestamp.</p>
+<pre><code class="language-python"># List all snapshots to find the version number or timestamp
+snapshots_df = spark.sql(&quot;SELECT * FROM glue_catalog.db.time_travel_example.snapshots&quot;)
+snapshots_df.show()
+</code></pre>
+<p>Assume we get the following snapshot IDs:</p>
+<p>Snapshot 1: 994875543435455698272
+Snapshot 2: 657465496797328734634
+Snapshot 3: 233438345678434562938</p>
+<pre><code class="language-python"># Query the table at the first snapshot
+spark.sql(&quot;SELECT * FROM spark_catalog.default.employee VERSION AS OF 994875543435455698272&quot;).show()
+
+# Query the table at the second snapshot
+spark.sql(&quot;SELECT * FROM spark_catalog.default.employee VERSION AS OF 657465496797328734634&quot;).show()
+</code></pre>
+<p>Snapshot 1:</p>
+<table>
+<thead>
+<tr>
+<th>id</th>
+<th>name</th>
+<th>salary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Alice</td>
+<td>1000.0</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Bob</td>
+<td>1500.0</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Charlie</td>
+<td>2000.0</td>
+</tr>
+</tbody>
+</table>
+<p>Snapshot 2: The salary is updated to 2500</p>
+<table>
+<thead>
+<tr>
+<th>id</th>
+<th>name</th>
+<th>salary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Alice</td>
+<td>2500.0</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Bob</td>
+<td>1500.0</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Charlie</td>
+<td>2000.0</td>
+</tr>
+</tbody>
+</table>
+<p>Snapshot 3: New row is added</p>
+<table>
+<thead>
+<tr>
+<th>id</th>
+<th>name</th>
+<th>salary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Alice</td>
+<td>2500.0</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Bob</td>
+<td>1500.0</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Charlie</td>
+<td>2000.0</td>
+</tr>
+<tr>
+<td>4</td>
+<td>David</td>
+<td>3000.0</td>
+</tr>
+</tbody>
+</table>
+<h1>Data Format Agnostic:</h1>
+<p>Iceberg supports multiple data formats (e.g., Parquet, Avro, ORC) with consistent management and performance optimizations. Hive primarily optimized for ORC format, though it supports other formats.</p>
+<p>I have a detailed <a href="https://nuneskris.github.io/engineering/Parquet-BestPracticeDemo">demonstration</a> on the best practices on Parquet.</p>
+<h1>Hidden Partitioning:</h1>
+<p>Hidden partitioning in Iceberg refers to the concept where the partitioning scheme is defined once at table creation and then abstracted away from the user during data manipulation and querying. Unlike traditional partitioning schemes, where you must be aware of and handle partition columns explicitly in your queries, Iceberg allows you to work with the data without needing to know the specifics of the partitioning strategy.</p>
+<ul>
+<li>Users do not need to include partition columns in their queries explicitly. Iceberg handles the partition pruning automatically, simplifying query writing.</li>
+<li>Iceberg uses the partitioning information to optimize query execution under the hood. This means that partition pruning and data skipping are handled transparently, leading to better performance without additional user effort.</li>
+<li>Iceberg supports schema evolution without breaking the partitioning scheme. This flexibility allows you to add, remove, or rename columns without having to redefine the partitioning strategy or reorganize your data.</li>
+</ul>
+<h2>How Does Hive Handle Partition</h2>
+<p>Hive handles partitions differently from Iceberg. In Hive, partitioning is explicitly managed and visible to the user. You need to specify the partition columns both when creating the table and when querying the data. This explicit partitioning scheme can make querying more cumbersome, as users must be aware of the partition structure to write efficient queries In Hive, partitioning is a technique to divide a large table into smaller, more manageable pieces. Each partition corresponds to a specific value or set of values of one or more columns. This helps in reducing the amount of data scanned during queries, leading to improved query performance.</p>
+<h3>Example of Hive Partitioning</h3>
+<h4>Create a Hive Table with Partitions</h4>
+<p>The PARTITIONED BY clause specifies the columns to be used for partitioning. In this case, the employee table is partitioned by year and month.</p>
+<pre><code class="language-sql">CREATE TABLE employee (
+    id INT,
+    name STRING,
+    department STRING,
+    salary FLOAT
+)
+PARTITIONED BY (year INT, month INT)
+STORED AS PARQUET;
+</code></pre>
+<h4>Load Data into the Hive Table</h4>
+<p>When loading data into a partitioned table, you need to specify the partition values explicitly. When we insert data we need to define the partition values also.
+Data is stored in directories corresponding to the partition values (e.g., year=2023/month=1).</p>
+<pre><code class="language-sql">-- Load data into partition (year=2023, month=01)
+INSERT INTO employee PARTITION (year=2023, month=1)
+VALUES
+    (1, 'Kris', 'HR', 70000),
+    (2, 'Juan', 'Engineering', 80000);
+
+-- Load data into partition (year=2023, month=02)
+INSERT INTO employee PARTITION (year=2023, month=2)
+VALUES
+    (3, 'Nunes', 'Marketing', 75000),
+    (4, 'Roach', 'Finance', 85000);
+</code></pre>
+<h4>Query the Partitioned Data</h4>
+<p>When querying a partitioned table in Hive, you should include the partition columns in the query for optimal performance.
+You need to include the partition columns in the WHERE clause to take advantage of partition pruning. This helps in scanning only the relevant partitions, reducing the amount of data read during the query.</p>
+<pre><code class="language-sql">-- Query data for January 2023
+SELECT id, name, department, salary
+FROM employee
+WHERE year = 2023 AND month = 1;
+
+-- Query data for all months in 2023
+SELECT id, name, department, salary
+FROM employee
+WHERE year = 2023;
+</code></pre>
+<h2>How Does Iceberg Handle Partition</h2>
+<h2>Setup</h2>
+<p>Ensure you have the necessary dependencies and configurations for PySpark and Iceberg.</p>
+<pre><code class="language-python">from pyspark.sql import SparkSession
+
+spark = SparkSession.builder \
+    .appName(&quot;IcebergExample&quot;) \
+    .config(&quot;spark.sql.catalog.my_catalog&quot;, &quot;org.apache.iceberg.spark.SparkCatalog&quot;) \
+    .config(&quot;spark.sql.catalog.my_catalog.type&quot;, &quot;hadoop&quot;) \
+    .config(&quot;spark.sql.catalog.my_catalog.warehouse&quot;, &quot;s3://my-bucket/my-warehouse&quot;) \
+    .getOrCreate()
+
+# Define the schema for the table
+schema = &quot;&quot;&quot;
+    id INT,
+    data STRING,
+    category STRING,
+    event_date DATE
+&quot;&quot;&quot;
+
+# Create the Iceberg table with hidden partitioning
+spark.sql(f&quot;&quot;&quot;
+    CREATE TABLE my_catalog.db.my_table (
+        {schema}
+    ) USING iceberg
+    PARTITIONED BY (bucket(16, id), days(event_date))
+&quot;&quot;&quot;)
+</code></pre>
+<p>The PARTITIONED BY clause defines how the table is partitioned. In this case, we use bucket(16, id) and days(event_date). This means the data will be partitioned by bucketing the id column into 16 buckets and by day for the event_date column.</p>
+<h2>Now let us insert data</h2>
+<p>You can insert data into the table without worrying about how the data will be partitioned. Iceberg handles this based on the defined partitioning scheme</p>
+<pre><code class="language-python">from pyspark.sql.functions import lit
+from datetime import date
+
+# Sample data
+data = [
+    (1, &quot;data1&quot;, &quot;A&quot;, date(2023, 1, 1)),
+    (2, &quot;data2&quot;, &quot;B&quot;, date(2023, 1, 2)),
+    (3, &quot;data3&quot;, &quot;A&quot;, date(2023, 1, 3)),
+    (4, &quot;data4&quot;, &quot;C&quot;, date(2023, 1, 4)),
+    (5, &quot;data5&quot;, &quot;B&quot;, date(2023, 1, 5))
+]
+
+# Create a DataFrame
+df = spark.createDataFrame(data, [&quot;id&quot;, &quot;data&quot;, &quot;category&quot;, &quot;event_date&quot;])
+
+# Write the DataFrame to the Iceberg table
+df.writeTo(&quot;my_catalog.db.my_table&quot;).append()
+</code></pre>
+<p>Step 4: Query the Data
+When querying the data, you do not need to include partition columns in your query explicitly. Iceberg will automatically use the partitioning information to optimize the query execution. When filtering by event_date, Iceberg will use the partitioning scheme to minimize the amount of data scanned, resulting in more efficient queries.</p>
+<pre><code class="language-python">
+# Query the table without knowing the partitioning scheme
+df = spark.read.format(&quot;iceberg&quot;).load(&quot;my_catalog.db.my_table&quot;)
+df.show()
+
+# Filter by event_date to demonstrate hidden partitioning efficiency
+df.filter(&quot;event_date = '2023-01-01'&quot;).show()
+</code></pre>
+<h1>Overhead of Deletes and Updates in Hive</h1>
+<p>One of the simplest methods was to read the data into an external processing framework (like MapReduce, Spark, or Pig), apply the necessary transformations (updates or deletes), and then write the processed data back into a new table. Afterward, the old table would be dropped, and the new table would be renamed to replace the old one. We would create a temporary table with the desired modifications and then swap the temporary table with the original table. This approach involved creating a new table, applying updates or deletes during the data load process, and then replacing the original table with the modified table. Partitions were also leveraged for this but it also came with much effort.</p>
+<p>There is a an update to Hive, when a delete or update operation is performed in Hive, it doesn’t modify the existing data files directly. Instead, Hive creates delta files that record the changes (deletions or new versions of rows). Hive also requires periodic compaction to merge the small delta files with the original data files which very resource intensive.</p>
+<h2>Iceberg</h2>
+<p>Update and deletes are very simple in ICEBERG. I have <a href="https://nuneskris.github.io/engineering/Slowly-Changing-Dimensions">demonstration</a> on SCD2 dimensions using ICEBERG and spark were I perform mutliple update opeations.</p>
+<pre><code class="language-python"># Create initial DataFrame
+data = [(1, 'Kris Nunes', 50000), (2, 'Nunes Kris', 60000)]
+df = spark.createDataFrame(data, [&quot;id&quot;, &quot;name&quot;, &quot;salary&quot;])
+
+# Write to Iceberg table
+df.writeTo(&quot;my_catalog.db.employee&quot;).append()
+
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>id</th>
+<th>name</th>
+<th>salary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Kris Nunes</td>
+<td>50000.0</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Nunes Kris</td>
+<td>60000.0</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from pyspark.sql.functions import col
+
+# Load the table in the 
+employee_df = spark.table(&quot;my_catalog.db.employee&quot;)
+
+# Update data
+updated_df = employee_df.withColumn(&quot;salary&quot;, 
+              col(&quot;salary&quot;).when(col(&quot;id&quot;) == 1, 70000).otherwise(col(&quot;salary&quot;)))
+
+# Overwrite the table with updated data
+updated_df.writeTo(&quot;my_catalog.db.employee&quot;).overwritePartitions()
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>id</th>
+<th>name</th>
+<th>salary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Kris Nunes</td>
+<td>70000.0</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Nunes Kris</td>
+<td>60000.0</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python"># Filter out the row to delete and overwrite the table
+filtered_df = employee_df.filter(col(&quot;id&quot;) != 2)
+filtered_df.writeTo(&quot;my_catalog.db.employee&quot;).overwritePartitions()
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>id</th>
+<th>name</th>
+<th>salary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Kris Nunes</td>
+<td>70000.0</td>
+</tr>
+</tbody>
+</table>
+<h1>Other important Reasons</h1>
+<p>Iceberg provides full ACID transaction support including snapshot isolation, allowing for complex multi-row updates and deletes. While Hive supports ACID transactions, they are often less performant and more complex to manage compared to Iceberg. Hive is an old technology and Iceberg is optimized for query performance with features like column-level stats and file-level pruning, which minimize the amount of data scanned during queries. Iceberg provides native support for multiple compute engines, including Apache Spark, Flink, Presto, Trino, and more. Apache Iceberg provides a modern approach to data lake management with features that simplify data management, improve performance, and support evolving data use cases. Its advanced capabilities, such as schema evolution, hidden partitioning, and time travel, make it a powerful tool for handling large-scale analytics and data warehousing tasks that go beyond the traditional capabilities of Apache Hive.</p>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data Management — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" aria-current="page">Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/machine-learning/" >Machine Learning</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/foundation/">Foundation</a></p>
+    <h1>Data Management</h1>
+    <p class="article-meta">
+      <span>Engineering</span>
+      
+      
+    </p>
+    <p class="page-lead">Making Data Useful and Integrated:</p>
+  </header>
+  <div class="prose">
+    <img width="1000" alt="image" src="/images/portfolio/DataManagement.png">
+<h1>Table Contents</h1>
+<ol>
+<li><a href="#Collect">Collect</a></li>
+<li><a href="#Store">Store</a></li>
+<li><a href="#Curate">Curate</a></li>
+</ol>
+<p>We want transform data into information which can lead to business insights by taking data from multiple business functions to make useful and integrated.
+Now we are getting into the realms where many architecture solutions come into play to realize this. Irrespective of the architecture solution, there are key management capabilities each of them try to solve.</p>
+<p><a name="Collect"></a></p>
+<h1><a href="https://nuneskris.github.io/foundation/2-1-1CollectArchitecture/">Collect</a></h1>
+<p>Source systems are typically designed for transaction processing and cannot curate, transform, or integrate data within themselves. We need to collect data from various sources, such as databases, applications, streams, or external sources, into a data platform for processing. This data is usually collected into cloud storage, which is partitioned into a separate layer of the larger data analytics architecture. This layer is what we call the raw layer and data is stored in it the original source system state.</p>
+<img src='/images/portfolio/CollectArchitecture.png'>
+<p>The sub components to the collect architecture are below.</p>
+<ul>
+<li><a href="https://nuneskris.github.io/architecture/CollectDataProfiling">Profile</a>: Understand the source data’s structure and consistency so we can design and plan the data for analytics processing.</li>
+<li><a href="https://nuneskris.github.io/architecture/Collect-Data-Capture">Capture</a>: Define, isolate and filter only the data which is required for analytics processing.</li>
+<li><a href="https://nuneskris.github.io/architecture/Collect-Process-Pre-ingest-vs-post-ingest">Extract</a>: Move the data from source system into the target system enviorment. (Usually On-prem/Cloud to Cloud).</li>
+<li><a href="https://nuneskris.github.io/architecture/Collect-ExtractLoad-Patterns">Load</a>: Loading the data into the analytics processing system incrementally.</li>
+</ul>
+<p>I get into more details about collect architecture in in this <a href="https://nuneskris.github.io/foundation/2-1-1CollectArchitecture/">page</a>.</p>
+<p><a name="Store"></a></p>
+<h1><a href="https://nuneskris.github.io/foundation/2-1-3StoreArchitecture/">Store</a></h1>
+<img src='/images/portfolio/StoreArchitecture.png'>
+<p>In a data analytics architecture, different layers are used to organize and process data as it moves from its raw form to its final, consumable state. Each layer has a specific role in the data pipeline, facilitating the transformation, enrichment, and preparation of data for analysis and reporting.</p>
+<ul>
+<li><a href="https://nuneskris.github.io/architecture/DataStore-RawLayer">Raw Layer</a>: Stores unprocessed data exactly as it was received from the source.</li>
+<li>Curation Layer: Cleans, validates, and enriches data, making it consistent and reliable.</li>
+<li>Integration Layer: Merges, aggregates, and transforms data from different sources to create unified datasets.</li>
+<li>Serving Layer: Makes data available for consumption, optimized for specific use cases and end-users.</li>
+</ul>
+<p><a name="Curate"></a></p>
+<h1><a href="https://nuneskris.github.io/foundation/2-1-2CurateArchitectrure/">Curate</a></h1>
+<p>Data from source systems have multiple quality issues. One of the most important objectives of this stage is to improve the quality of the data so it is usable. I explain a simple process to achieve this below and explained in this <a href="https://nuneskris.github.io/foundation/2-1-2CurateArchitectrure/">page</a>.</p>
+<img src='/images/portfolio/CurateProcess.png'>
+<ul>
+<li><em><strong><a href="https://nuneskris.github.io/architecture/CurateDataCleansing">Data Cleansing</a></strong></em>: Data cleansing, also known as data scrubbing, refers specifically to the process of detecting and correcting (or removing) corrupt or inaccurate records from a dataset. The primary goal of data cleansing is to improve data quality by fixing errors and inconsistencies.</li>
+<li><em><strong>Validation</strong></em>: We also would need a process that ensures data is accurate and consistent to ensure it is usable so that it can be trusted by any consumers of the data.</li>
+<li><em><strong>Error Handling</strong></em>: Fixing known errors in data (e.g., typos, incorrect values).</li>
+<li><em><strong>MetaData</strong></em>:</li>
+</ul>
+<h1>Integrate</h1>
+<blockquote>
+<p>Coming Soon</p>
+</blockquote>
+<h1>Share</h1>
+<blockquote>
+<p>Coming Soon</p>
+</blockquote>
+<h1>Organize</h1>
+<blockquote>
+<p>Coming Soon</p>
+</blockquote>
+<h1>Describe</h1>
+<blockquote>
+<p>Coming Soon</p>
+</blockquote>
+<h1>Implement</h1>
+<blockquote>
+<p>Coming Soon</p>
+</blockquote>
+<h1>Related Pages</h1>
+<ul>
+<li><a href="https://nuneskris.github.io/foundation/2-1-1CollectArchitecture">https://nuneskris.github.io/foundation/2-1-1CollectArchitecture</a></li>
+<li><a href="https://nuneskris.github.io/architecture/CollectDataProfiling">https://nuneskris.github.io/architecture/CollectDataProfiling</a></li>
+<li><a href="https://nuneskris.github.io/architecture/Collect-Data-Capture">https://nuneskris.github.io/architecture/Collect-Data-Capture</a></li>
+<li><a href="https://nuneskris.github.io/architecture/Collect-Process-Pre-ingest-vs-post-ingest">https://nuneskris.github.io/architecture/Collect-Process-Pre-ingest-vs-post-ingest</a></li>
+<li><a href="https://nuneskris.github.io/architecture/Collect-ExtractLoad-Patterns">https://nuneskris.github.io/architecture/Collect-ExtractLoad-Patterns</a></li>
+<li><a href="https://nuneskris.github.io/architecture/DataStore-RawLayer">https://nuneskris.github.io/architecture/DataStore-RawLayer</a></li>
+<li><a href="https://nuneskris.github.io/architecture/DataAnalytics-Storage-2024">https://nuneskris.github.io/architecture/DataAnalytics-Storage-2024</a></li>
+<li><a href="https://nuneskris.github.io/foundation/2-1-2CurateArchitectrure/">https://nuneskris.github.io/foundation/2-1-2CurateArchitectrure/</a></li>
+<li><a href="https://nuneskris.github.io/architecture/CurateDataCleansing">https://nuneskris.github.io/architecture/CurateDataCleansing</a></li>
+</ul>
+
+  </div>
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
