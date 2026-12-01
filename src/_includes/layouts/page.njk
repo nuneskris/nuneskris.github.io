@@ -1,0 +1,12 @@
+---
+layout: layouts/base.njk
+---
+<article class="shell article">
+  <header class="article-header">
+    <h1>{{ title }}</h1>
+    {% if summary %}<p class="page-lead">{{ summary }}</p>{% endif %}
+  </header>
+  <div class="prose">
+    {{ content | safe }}
+  </div>
+</article>

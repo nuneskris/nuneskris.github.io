@@ -1,0 +1,23 @@
+{
+  "title": "Everything Data",
+  "description": "Data strategy, architecture, and engineering in practice.",
+  "url": "https://nuneskris.github.io",
+  "author": {
+    "name": "Kris Nunes",
+    "bio": "Data leadership, architecture, and engineering",
+    "location": "Seattle–Redmond, WA",
+    "email": "nuneskris@gmail.com",
+    "github": "nuneskris",
+    "linkedin": "krisnunes",
+    "avatar": "/images/profile.png"
+  },
+  "nav": [
+    { "title": "Foundation", "url": "/foundation/" },
+    { "title": "Architecture", "url": "/architecture/" },
+    { "title": "Engineering", "url": "/engineering/" },
+    { "title": "Sandbox", "url": "/sandbox/" },
+    { "title": "Machine Learning", "url": "/machine-learning/" },
+    { "title": "CV", "url": "/cv/" },
+    { "title": "Disclaimer", "url": "/disclaimer/" }
+  ]
+}

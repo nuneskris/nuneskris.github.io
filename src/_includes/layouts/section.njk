@@ -1,0 +1,36 @@
+---
+layout: layouts/base.njk
+---
+<section class="page-hero">
+  <div class="shell">
+    <p class="eyebrow">{{ eyebrow }}</p>
+    <h1>{{ title }}</h1>
+    {% if summary %}<p class="page-lead">{{ summary }}</p>{% endif %}
+  </div>
+</section>
+
+<section class="shell prose page-body">
+  {{ content | safe }}
+</section>
+
+<section class="shell piece-list-wrap">
+  <h2 class="section-heading">Pieces</h2>
+  <ul class="piece-list">
+    {% for piece in collections[section] %}
+      <li>
+        <a href="{{ piece.url }}">
+          <span class="piece-title">{{ piece.data.title }}</span>
+          {% if piece.data.venue or piece.data.date %}
+            <span class="piece-meta">
+              {% if piece.data.venue %}<span>{{ piece.data.venue }}</span>{% endif %}
+              {% if piece.data.date %}<span>{{ piece.data.date | year }}</span>{% endif %}
+            </span>
+          {% endif %}
+          {% if piece.data.excerpt %}
+            <span class="piece-excerpt">{{ piece.data.excerpt | plainExcerpt }}</span>
+          {% endif %}
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
+</section>

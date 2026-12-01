@@ -1,0 +1,37 @@
+[
+  {
+    "id": "foundation",
+    "title": "Foundation",
+    "url": "/foundation/",
+    "eyebrow": "Start here",
+    "summary": "Explain data ideas simply so they can travel through an organization and become real."
+  },
+  {
+    "id": "architecture",
+    "title": "Architecture",
+    "url": "/architecture/",
+    "eyebrow": "How data is managed",
+    "summary": "Frameworks and solution concepts that turn strategy into durable data platforms."
+  },
+  {
+    "id": "engineering",
+    "title": "Engineering",
+    "url": "/engineering/",
+    "eyebrow": "Build the pipelines",
+    "summary": "Repeatable patterns for collecting, storing, and processing data at scale."
+  },
+  {
+    "id": "sandbox",
+    "title": "Sandbox",
+    "url": "/sandbox/",
+    "eyebrow": "Touch the tools",
+    "summary": "Hands-on setups that turn demos into judgment you can trust."
+  },
+  {
+    "id": "machine-learning",
+    "title": "Machine Learning",
+    "url": "/machine-learning/",
+    "eyebrow": "Applied ML",
+    "summary": "Notes and long-form pieces on machine learning in practice."
+  }
+]

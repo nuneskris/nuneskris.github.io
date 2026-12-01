@@ -1,0 +1,9 @@
+---
+permalink: /redirects.json
+eleventyExcludeFromCollections: true
+---
+[
+{%- for item in collections.redirects %}
+  {"from":{{ item.from | dump | safe }},"to":{{ item.to | dump | safe }}}{% if not loop.last %},{% endif %}
+{%- endfor %}
+]

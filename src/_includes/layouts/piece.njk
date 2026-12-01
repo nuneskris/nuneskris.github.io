@@ -1,0 +1,18 @@
+---
+layout: layouts/base.njk
+---
+<article class="shell article">
+  <header class="article-header">
+    {% if sectionLabel %}<p class="eyebrow"><a href="/{{ section }}/">{{ sectionLabel }}</a></p>{% endif %}
+    <h1>{{ title }}</h1>
+    <p class="article-meta">
+      {% if venue %}<span>{{ venue }}</span>{% endif %}
+      {% if type %}<span>{{ type }}</span>{% endif %}
+      {% if date %}<time datetime="{{ date | year }}">{{ date | readableDate }}</time>{% endif %}
+    </p>
+    {% if excerpt %}<p class="page-lead">{{ excerpt | plainExcerpt }}</p>{% endif %}
+  </header>
+  <div class="prose">
+    {{ content | safe }}
+  </div>
+</article>
