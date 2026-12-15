@@ -58,6 +58,16 @@ module.exports = function (eleventyConfig) {
     (items || []).filter((item) => item.data.group === group)
   );
 
+  // Previous/next pieces within an ordered series (pieces in one group that all set `order`).
+  eleventyConfig.addFilter("seriesNeighbours", (items, url) => {
+    const series = (items || [])
+      .filter((item) => typeof item.data.order === "number")
+      .sort((a, b) => a.data.order - b.data.order);
+    const index = series.findIndex((item) => item.url === url);
+    if (index === -1) return {};
+    return { prev: series[index - 1], next: series[index + 1] };
+  });
+
   eleventyConfig.addFilter("ungrouped", (items, groups) =>
     (items || []).filter((item) => !(groups || []).includes(item.data.group))
   );
@@ -74,6 +84,11 @@ module.exports = function (eleventyConfig) {
         .getFilteredByGlob(`src/${section}/**/*.md`)
         .filter((item) => !item.inputPath.replace(/\\/g, "/").endsWith("/index.md"))
         .sort((a, b) => {
+          const aOrder = a.data.order;
+          const bOrder = b.data.order;
+          if (typeof aOrder === "number" && typeof bOrder === "number" && aOrder !== bOrder) {
+            return aOrder - bOrder;
+          }
           const aDate = a.date ? a.date.getTime() : 0;
           const bDate = b.date ? b.date.getTime() : 0;
           if (aDate !== bDate) return bDate - aDate;

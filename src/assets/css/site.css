@@ -514,3 +514,40 @@ a:hover {
 .prose th {
   color: var(--ink);
 }
+
+.series-nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+  max-width: 46rem;
+  margin: 3rem 0 0;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.series-nav a {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.series-nav a:hover {
+  border-color: var(--accent-deep);
+  color: var(--accent-deep);
+}
+
+.series-nav span {
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.series-next {
+  grid-column: -2;
+  text-align: right;
+}

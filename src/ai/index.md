@@ -7,6 +7,7 @@ section: ai
 permalink: /ai/
 groups:
   - Agentic AI Fundamentals
+  - LLMs, Ontologies and Knowledge Graphs
   - Machine learning
 redirect_from:
   - /machine-learning/

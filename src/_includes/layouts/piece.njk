@@ -15,4 +15,13 @@ layout: layouts/base.njk
   <div class="prose">
     {{ content | safe }}
   </div>
+  {% if group and order is number %}
+    {% set nb = collections[section] | inGroup(group) | seriesNeighbours(page.url) %}
+    {% if nb.prev or nb.next %}
+      <nav class="series-nav" aria-label="{{ group }}">
+        {% if nb.prev %}<a class="series-prev" href="{{ nb.prev.url }}"><span>Previous</span>{{ nb.prev.data.title }}</a>{% endif %}
+        {% if nb.next %}<a class="series-next" href="{{ nb.next.url }}"><span>Next</span>{{ nb.next.data.title }}</a>{% endif %}
+      </nav>
+    {% endif %}
+  {% endif %}
 </article>
