@@ -1,15 +1,17 @@
 ---
 title: Machine Learning for daily tasks
 layout: layouts/piece.njk
-section: machine-learning
-sectionLabel: Machine Learning
-permalink: /machine-learning/blog-post-5/
+section: ai
+sectionLabel: AI
+permalink: /ai/blog-post-5/
 date: 2015-08-14
 tags:
   - cool posts
   - category1
   - category2
 redirect_from:
+  - /machine-learning/blog-post-5
+  - /machine-learning/blog-post-5/
   - /posts/2011/08/blog-post-5
   - /posts/2011/08/blog-post-5/
   - /posts/blog-post-5

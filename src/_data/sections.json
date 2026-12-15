@@ -28,10 +28,10 @@
     "summary": "Hands-on setups that turn demos into judgment you can trust."
   },
   {
-    "id": "machine-learning",
-    "title": "Machine Learning",
-    "url": "/machine-learning/",
-    "eyebrow": "Applied ML",
-    "summary": "Notes and long-form pieces on machine learning in practice."
+    "id": "ai",
+    "title": "AI",
+    "url": "/ai/",
+    "eyebrow": "Applied AI",
+    "summary": "Notes and long-form pieces on AI in practice."
   }
 ]

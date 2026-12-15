@@ -1,6 +1,6 @@
 # Everything Data
 
-Personal site for data strategy, architecture, engineering, sandbox notes, and machine learning learnings.
+Personal site for data strategy, architecture, engineering, sandbox notes, and AI learnings.
 
 Published with [Eleventy](https://www.11ty.dev/) on GitHub Pages.
 
@@ -25,7 +25,7 @@ Write Markdown under:
 - `src/architecture/`
 - `src/engineering/`
 - `src/sandbox/`
-- `src/machine-learning/`
+- `src/ai/`
 
 Section landing pages live at each folder’s `index.md`.
 

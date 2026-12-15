@@ -6,7 +6,7 @@ const SECTIONS = [
   "architecture",
   "engineering",
   "sandbox",
-  "machine-learning",
+  "ai",
 ];
 
 module.exports = function (eleventyConfig) {

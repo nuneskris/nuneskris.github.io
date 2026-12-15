@@ -1,15 +1,17 @@
 ---
 title: Hello PyTorch
 layout: layouts/piece.njk
-section: machine-learning
-sectionLabel: Machine Learning
-permalink: /machine-learning/01-post-1/
+section: ai
+sectionLabel: AI
+permalink: /ai/01-post-1/
 date: 2024-09-14
 tags:
   - cool posts
   - category1
   - category2
 redirect_from:
+  - /machine-learning/01-post-1
+  - /machine-learning/01-post-1/
   - /posts/01-post-1
   - /posts/01-post-1/
   - /posts/2024/09/01-post-1
