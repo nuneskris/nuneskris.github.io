@@ -2,6 +2,7 @@
 title: Data Management
 layout: layouts/piece.njk
 section: foundation
+group: Data management
 sectionLabel: Foundation
 permalink: /foundation/2-1-0DataManagement/
 excerpt: "Making Data Useful and Integrated: <br/><img src='/images/portfolio/DataManagement.png'>"

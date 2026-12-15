@@ -2,6 +2,7 @@
 title: "Collect: Pre-ingest vs Post-ingest Processing"
 layout: layouts/piece.njk
 section: architecture
+group: Collect
 sectionLabel: Architecture
 permalink: /architecture/Collect-Process-Pre-ingest-vs-post-ingest/
 excerpt: "I do not tend to draw hard lines between applying processing logic directly on the source system before extracting the data or performing transformations post-ingestion in an analytics platform. Both approaches are valid, depending on factors such as data volume, complexity, real-time requirements, and system architecture. However, most modern data scale needs require processing to be done post-ingestion."

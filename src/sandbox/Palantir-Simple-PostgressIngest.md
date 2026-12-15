@@ -2,6 +2,7 @@
 title: Palantir Simple Injest from Postgress
 layout: layouts/piece.njk
 section: sandbox
+group: Ingestion and orchestration
 sectionLabel: Sandbox
 permalink: /sandbox/Palantir-Simple-PostgressIngest/
 date: 2026-06-07

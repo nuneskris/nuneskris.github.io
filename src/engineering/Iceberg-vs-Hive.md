@@ -2,6 +2,7 @@
 title: Table Formats Comparison Demo
 layout: layouts/piece.njk
 section: engineering
+group: File and table formats
 sectionLabel: Engineering
 permalink: /engineering/Iceberg-vs-Hive/
 date: 2024-06-30

@@ -2,6 +2,7 @@
 title: Collect Architecture
 layout: layouts/piece.njk
 section: foundation
+group: Data management
 sectionLabel: Foundation
 permalink: /foundation/2-1-1CollectArchitecture/
 excerpt: " Collect the data for analytics: <br/><img src='/images/portfolio/CollectArchitecture.png'>"

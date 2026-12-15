@@ -5,6 +5,10 @@ eyebrow: Start here
 summary: Explain data ideas simply so they can travel through an organization and become real.
 section: foundation
 permalink: /foundation/
+groups:
+  - Data strategy
+  - Data management
+  - Analytics architectures
 redirect_from:
   - /portfolio/
   - /portfolio

@@ -2,6 +2,7 @@
 title: "Extract: Batch Transfer From Onprem To Cloud (GCP)"
 layout: layouts/piece.njk
 section: engineering
+group: Ingestion and loading
 sectionLabel: Engineering
 permalink: /engineering/Extract-Batch-Transfer/
 date: 2024-06-29

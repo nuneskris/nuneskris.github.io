@@ -2,6 +2,7 @@
 title: Column Transformations for Staging
 layout: layouts/piece.njk
 section: engineering
+group: Ingestion and loading
 sectionLabel: Engineering
 permalink: /engineering/ColumnTransformations/
 date: 2024-07-01

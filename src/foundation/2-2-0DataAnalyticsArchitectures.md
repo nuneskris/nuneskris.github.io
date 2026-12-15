@@ -2,6 +2,7 @@
 title: Data Analytics Architectures
 layout: layouts/piece.njk
 section: foundation
+group: Analytics architectures
 sectionLabel: Foundation
 permalink: /foundation/2-2-0DataAnalyticsArchitectures/
 excerpt: "A Brief History <br/><img src='/images/portfolio/DataHistory.png'>"

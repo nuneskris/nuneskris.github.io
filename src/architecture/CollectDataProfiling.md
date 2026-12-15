@@ -2,6 +2,7 @@
 title: "Collect: Data Profiling"
 layout: layouts/piece.njk
 section: architecture
+group: Collect
 sectionLabel: Architecture
 permalink: /architecture/CollectDataProfiling/
 excerpt: "Data profiling is essential for understanding the quality, structure, and consistency of data"

@@ -2,6 +2,7 @@
 title: Apache Beam Using Pardo in DataFlow
 layout: layouts/piece.njk
 section: sandbox
+group: Processing and quality
 sectionLabel: Sandbox
 permalink: /sandbox/HelloApacheBeamParDo/
 date: 2024-06-01

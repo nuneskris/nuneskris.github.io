@@ -2,6 +2,7 @@
 title: Hive on EMR Serverless
 layout: layouts/piece.njk
 section: sandbox
+group: Processing and quality
 sectionLabel: Sandbox
 permalink: /sandbox/Hive-EMR-Serverless/
 date: 2024-06-01

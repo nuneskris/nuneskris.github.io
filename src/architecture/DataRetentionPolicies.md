@@ -2,6 +2,7 @@
 title: Data Retention Policies
 layout: layouts/piece.njk
 section: architecture
+group: Curate and store
 sectionLabel: Architecture
 permalink: /architecture/DataRetentionPolicies/
 excerpt: Establish clear policies for how long data should be retained based on regulatory requirements and business needs.

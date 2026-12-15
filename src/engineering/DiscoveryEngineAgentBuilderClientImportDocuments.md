@@ -2,6 +2,7 @@
 title: "ConversationAI: Importing Documents"
 layout: layouts/piece.njk
 section: engineering
+group: Conversational AI
 sectionLabel: Engineering
 permalink: /engineering/DiscoveryEngineAgentBuilderClientImportDocuments/
 date: 2024-08-17

@@ -2,6 +2,7 @@
 title: "Parquet: Best practices demonstration"
 layout: layouts/piece.njk
 section: engineering
+group: File and table formats
 sectionLabel: Engineering
 permalink: /engineering/Parquet-BestPracticeDemo/
 date: 2024-02-01

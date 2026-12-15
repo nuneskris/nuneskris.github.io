@@ -2,6 +2,7 @@
 title: "Collect: Palantir: Ingest simple DB via UI"
 layout: layouts/piece.njk
 section: sandbox
+group: Ingestion and orchestration
 sectionLabel: Sandbox
 permalink: /sandbox/Palantir-SimpleIngest-viaUI/
 date: 2026-06-06

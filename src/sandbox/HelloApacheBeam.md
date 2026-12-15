@@ -2,6 +2,7 @@
 title: Apache Beam Model. Clean and Simple
 layout: layouts/piece.njk
 section: sandbox
+group: Processing and quality
 sectionLabel: Sandbox
 permalink: /sandbox/HelloApacheBeam/
 date: 2024-06-01

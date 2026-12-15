@@ -2,6 +2,7 @@
 title: Incremental (Append and Deduplicate) Load with Airbyte Demo
 layout: layouts/piece.njk
 section: engineering
+group: Ingestion and loading
 sectionLabel: Engineering
 permalink: /engineering/IncrementalLoadWithDemo/
 date: 2024-06-01

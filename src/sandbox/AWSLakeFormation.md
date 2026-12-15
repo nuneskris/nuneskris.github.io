@@ -2,6 +2,7 @@
 title: AWS Lake Formation.
 layout: layouts/piece.njk
 section: sandbox
+group: Lakehouse and storage
 sectionLabel: Sandbox
 permalink: /sandbox/AWSLakeFormation/
 date: 2025-04-16

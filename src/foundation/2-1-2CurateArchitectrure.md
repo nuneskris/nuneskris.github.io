@@ -2,6 +2,7 @@
 title: Curate Architecture
 layout: layouts/piece.njk
 section: foundation
+group: Data management
 sectionLabel: Foundation
 permalink: /foundation/2-1-2CurateArchitectrure/
 excerpt: " Curate the data for analytics: <br/><img src='/images/portfolio/CurateProcess.png'>"

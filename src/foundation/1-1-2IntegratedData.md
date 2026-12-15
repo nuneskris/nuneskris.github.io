@@ -2,6 +2,7 @@
 title: Integrated Data
 layout: layouts/piece.njk
 section: foundation
+group: Data strategy
 sectionLabel: Foundation
 permalink: /foundation/1-1-2IntegratedData/
 excerpt: "Combining data from different sources and providing a unified view <br/><img src='/images/portfolio/Integratedatasmall.png'>"

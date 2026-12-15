@@ -2,6 +2,7 @@
 title: MinIO Object Storage for Linux Locally (anywhere)
 layout: layouts/piece.njk
 section: sandbox
+group: Lakehouse and storage
 sectionLabel: Sandbox
 permalink: /sandbox/Storage-Minio/
 date: 2024-01-02

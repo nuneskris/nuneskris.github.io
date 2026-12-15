@@ -2,6 +2,7 @@
 title: Infrastructure as Code - Terraform for Azure
 layout: layouts/piece.njk
 section: sandbox
+group: Cloud infrastructure
 sectionLabel: Sandbox
 permalink: /sandbox/InfrastructureasCodeTerraformAzure/
 date: 2024-06-01

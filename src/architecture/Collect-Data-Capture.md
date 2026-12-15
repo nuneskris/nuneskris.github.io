@@ -2,6 +2,7 @@
 title: "Collect: Data Capture"
 layout: layouts/piece.njk
 section: architecture
+group: Collect
 sectionLabel: Architecture
 permalink: /architecture/Collect-Data-Capture/
 excerpt: Capture data from source system for processing in an Analytics System

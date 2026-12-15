@@ -2,6 +2,7 @@
 title: Centralized Vs Federated
 layout: layouts/piece.njk
 section: foundation
+group: Analytics architectures
 sectionLabel: Foundation
 permalink: /foundation/8ConnectedArchitecture/
 excerpt: "Coming Soon <br/><img src='/images/portfolio/ConnectedArchitectures.png'>"

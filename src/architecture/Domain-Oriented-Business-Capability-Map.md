@@ -2,6 +2,7 @@
 title: Federated Data Management through Domain-Oriented Decentralized Data Ownership
 layout: layouts/piece.njk
 section: architecture
+group: Platform and governance
 sectionLabel: Architecture
 permalink: /architecture/Domain-Oriented-Business-Capability-Map/
 excerpt: Leverage Business Capability Maps for Data Domains

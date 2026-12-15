@@ -2,6 +2,7 @@
 title: "Snowflake: AWS S3 Loading 22222222222"
 layout: layouts/piece.njk
 section: sandbox
+group: Ingestion and orchestration
 sectionLabel: Sandbox
 permalink: /sandbox/Snowflake-S3-Integration2/
 date: 2026-06-01

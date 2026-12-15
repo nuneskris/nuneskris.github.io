@@ -2,6 +2,7 @@
 title: Unified Enterprise Data Model
 layout: layouts/piece.njk
 section: foundation
+group: Data strategy
 sectionLabel: Foundation
 permalink: /foundation/4UnifiedDataModel/
 excerpt: "One Model to rule them all <br/><img src='/images/portfolio/UnifiedDataModel.png'>"

@@ -2,6 +2,7 @@
 title: My Master Data Management Reference Architecture
 layout: layouts/piece.njk
 section: architecture
+group: Master data
 sectionLabel: Architecture
 permalink: /architecture/MasterDataArchitecture/
 excerpt: Leverage Business Capability Maps for Data Domains

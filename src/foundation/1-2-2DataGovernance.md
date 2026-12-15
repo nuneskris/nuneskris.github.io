@@ -2,6 +2,7 @@
 title: Data Governance
 layout: layouts/piece.njk
 section: foundation
+group: Data strategy
 sectionLabel: Foundation
 permalink: /foundation/1-2-2DataGovernance/
 excerpt: "We want the data to be usable. How do we ensure it? <br/><img src='/images/portfolio/DataGovernance.png'>"

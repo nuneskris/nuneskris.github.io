@@ -2,6 +2,7 @@
 title: "DataFlow: Source Storage, Transform and Sink Biquery"
 layout: layouts/piece.njk
 section: sandbox
+group: Processing and quality
 sectionLabel: Sandbox
 permalink: /sandbox/DataFlowStorageBigquery/
 date: 2024-06-01

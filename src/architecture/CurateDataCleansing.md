@@ -2,6 +2,7 @@
 title: "Curate: Data Cleansing"
 layout: layouts/piece.njk
 section: architecture
+group: Curate and store
 sectionLabel: Architecture
 permalink: /architecture/CurateDataCleansing/
 excerpt: Deliver quality data

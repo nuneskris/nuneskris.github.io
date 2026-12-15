@@ -5,6 +5,11 @@ eyebrow: Build the pipelines
 summary: Repeatable patterns for collecting, storing, and processing data at scale.
 section: engineering
 permalink: /engineering/
+groups:
+  - Ingestion and loading
+  - File and table formats
+  - Delivery practices
+  - Conversational AI
 redirect_from:
   - /talks/
   - /talks

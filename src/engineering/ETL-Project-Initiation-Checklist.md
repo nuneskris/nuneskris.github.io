@@ -2,6 +2,7 @@
 title: Data Engineering Project Initiation Checklist
 layout: layouts/piece.njk
 section: engineering
+group: Delivery practices
 sectionLabel: Engineering
 permalink: /engineering/ETL-Project-Initiation-Checklist/
 date: 2019-03-01

@@ -2,6 +2,7 @@
 title: What is usable data
 layout: layouts/piece.njk
 section: foundation
+group: Data strategy
 sectionLabel: Foundation
 permalink: /foundation/1-2-1UsableData/
 excerpt: "We need data to have an acceptable quality, readily available and easily accessible.<br/><img src='/images/portfolio/UsableData.png'>"

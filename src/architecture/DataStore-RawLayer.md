@@ -2,6 +2,7 @@
 title: "Data Store: Raw Layer"
 layout: layouts/piece.njk
 section: architecture
+group: Curate and store
 sectionLabel: Architecture
 permalink: /architecture/DataStore-RawLayer/
 excerpt: Keep the Raw Layer "Raw"

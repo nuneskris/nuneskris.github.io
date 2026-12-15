@@ -2,6 +2,7 @@
 title: Storage Architecture
 layout: layouts/piece.njk
 section: foundation
+group: Data management
 sectionLabel: Foundation
 permalink: /foundation/2-1-3StoreArchitecture/
 excerpt: "Storage for Data Analytics: Coming Soon <br/><img src='/images/portfolio/StoreArchitecture.png'>"

@@ -2,6 +2,7 @@
 title: "Apache Airflow: AWS Managed (MWAA) - Snowflake"
 layout: layouts/piece.njk
 section: sandbox
+group: Ingestion and orchestration
 sectionLabel: Sandbox
 permalink: /sandbox/Airflow-Snowflake-Play/
 date: 2024-06-01

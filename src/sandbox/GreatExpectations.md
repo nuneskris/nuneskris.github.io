@@ -2,6 +2,7 @@
 title: Manage Data Quality With Great Expectations
 layout: layouts/piece.njk
 section: sandbox
+group: Processing and quality
 sectionLabel: Sandbox
 permalink: /sandbox/GreatExpectations/
 date: 2024-06-01

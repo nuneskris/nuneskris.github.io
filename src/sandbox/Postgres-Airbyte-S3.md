@@ -2,6 +2,7 @@
 title: "Collect: Airbyte Extract And Load to both S3 and Snowflake"
 layout: layouts/piece.njk
 section: sandbox
+group: Ingestion and orchestration
 sectionLabel: Sandbox
 permalink: /sandbox/Postgres-Airbyte-S3/
 date: 2024-06-01

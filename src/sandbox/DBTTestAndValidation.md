@@ -2,6 +2,7 @@
 title: ETL Data Test and Validate
 layout: layouts/piece.njk
 section: sandbox
+group: Processing and quality
 sectionLabel: Sandbox
 permalink: /sandbox/DBTTestAndValidation/
 date: 2024-06-01

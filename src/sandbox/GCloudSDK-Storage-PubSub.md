@@ -2,6 +2,7 @@
 title: "On-Prem gcloud SDK - Cloud Storage & Pub/Sub"
 layout: layouts/piece.njk
 section: sandbox
+group: Ingestion and orchestration
 sectionLabel: Sandbox
 permalink: /sandbox/GCloudSDK-Storage-PubSub/
 date: 2024-06-02

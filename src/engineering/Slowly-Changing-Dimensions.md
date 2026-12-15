@@ -2,6 +2,7 @@
 title: "Slowly Changing Dimensions - Type 2 with Glue, Pyspark and Iceberg"
 layout: layouts/piece.njk
 section: engineering
+group: Ingestion and loading
 sectionLabel: Engineering
 permalink: /engineering/Slowly-Changing-Dimensions/
 date: 2024-06-01

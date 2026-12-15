@@ -2,6 +2,7 @@
 title: 10 Terraform best practices - Simple enough and all projects need to include
 layout: layouts/piece.njk
 section: engineering
+group: Delivery practices
 sectionLabel: Engineering
 permalink: /engineering/TerraformBestPractices/
 date: 2024-07-01

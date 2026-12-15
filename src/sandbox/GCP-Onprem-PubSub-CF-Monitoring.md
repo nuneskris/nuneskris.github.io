@@ -2,6 +2,7 @@
 title: Building Reliability in On-prem Data Upload Jobs Through Log Monitoring
 layout: layouts/piece.njk
 section: sandbox
+group: Ingestion and orchestration
 sectionLabel: Sandbox
 permalink: /sandbox/GCP-Onprem-PubSub-CF-Monitoring/
 date: 2024-06-03

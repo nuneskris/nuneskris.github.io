@@ -2,6 +2,7 @@
 title: "Data: Warehouse, Lake and Lakehouse"
 layout: layouts/piece.njk
 section: foundation
+group: Analytics architectures
 sectionLabel: Foundation
 permalink: /foundation/2-2-1CompareArchitectures/
 excerpt: "Yesterday, Today and Tomorrow of Data Processing <br/><img src='/images/portfolio/DataArchitectures.png'>"

@@ -2,6 +2,7 @@
 title: "ConversationAI: Integrating DialogflowCX with backends data sources using webhooks"
 layout: layouts/piece.njk
 section: engineering
+group: Conversational AI
 sectionLabel: Engineering
 permalink: /engineering/ConversationAIDialogflowCXWebhooks/
 date: 2024-08-17

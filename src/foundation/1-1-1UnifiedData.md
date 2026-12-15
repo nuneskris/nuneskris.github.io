@@ -2,6 +2,7 @@
 title: What is unified data
 layout: layouts/piece.njk
 section: foundation
+group: Data strategy
 sectionLabel: Foundation
 permalink: /foundation/1-1-1UnifiedData/
 excerpt: "A single, coherent, and consistent view of the data across the organization <br/><img src='/images/portfolio/UnfiedDataMain.png'>"

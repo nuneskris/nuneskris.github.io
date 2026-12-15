@@ -13,10 +13,9 @@ layout: layouts/base.njk
   {{ content | safe }}
 </section>
 
-<section class="shell piece-list-wrap">
-  <h2 class="section-heading">Pieces</h2>
+{% macro pieceList(items) %}
   <ul class="piece-list">
-    {% for piece in collections[section] %}
+    {% for piece in items %}
       <li>
         <a href="{{ piece.url }}">
           <span class="piece-title">{{ piece.data.title }}</span>
@@ -33,4 +32,32 @@ layout: layouts/base.njk
       </li>
     {% endfor %}
   </ul>
+{% endmacro %}
+
+<section class="shell piece-list-wrap">
+  {% if groups and groups.length %}
+    {% set ungrouped = collections[section] | ungrouped(groups) %}
+    <nav class="group-nav" aria-label="Groups on this page">
+      {% for g in groups %}<a href="#{{ g | slugify }}">{{ g }}</a>{% endfor %}
+      {% if ungrouped.length %}<a href="#more">More</a>{% endif %}
+    </nav>
+    {% for g in groups %}
+      {% set items = collections[section] | inGroup(g) %}
+      {% if items.length %}
+        <div class="piece-group" id="{{ g | slugify }}">
+          <h2 class="section-heading">{{ g }}</h2>
+          {{ pieceList(items) }}
+        </div>
+      {% endif %}
+    {% endfor %}
+    {% if ungrouped.length %}
+      <div class="piece-group" id="more">
+        <h2 class="section-heading">More</h2>
+        {{ pieceList(ungrouped) }}
+      </div>
+    {% endif %}
+  {% else %}
+    <h2 class="section-heading">Pieces</h2>
+    {{ pieceList(collections[section]) }}
+  {% endif %}
 </section>

@@ -2,6 +2,7 @@
 title: "Iceberg on AWS: Part 2 - Glue 4 Loves Iceberg"
 layout: layouts/piece.njk
 section: sandbox
+group: Lakehouse and storage
 sectionLabel: Sandbox
 permalink: /sandbox/Iceberg-AWS-Glue/
 date: 2024-02-01

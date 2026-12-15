@@ -2,6 +2,7 @@
 title: "Collect - Extraction: Batch Transfer"
 layout: layouts/piece.njk
 section: architecture
+group: Collect
 sectionLabel: Architecture
 permalink: /architecture/Collect-Data-Extraction-Batch/
 excerpt: "Batch Transfer: One of the most common scenarios of extraction. For now atleast"

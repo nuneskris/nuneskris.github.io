@@ -2,6 +2,7 @@
 title: Example of a data architecture policy
 layout: layouts/piece.njk
 section: foundation
+group: Data strategy
 sectionLabel: Foundation
 permalink: /foundation/9-0-0PolicyExample/
 excerpt: "A more effective format that is both simple and truly serves the intent of a policy <br/><img src='/images/portfolio/policyexample.png'>"

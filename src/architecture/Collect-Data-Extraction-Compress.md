@@ -2,6 +2,7 @@
 title: "Collect - Extraction: Transfer Compressed Data "
 layout: layouts/piece.njk
 section: architecture
+group: Collect
 sectionLabel: Architecture
 permalink: /architecture/Collect-Data-Extraction-Compress/
 excerpt: Move Compresssed data

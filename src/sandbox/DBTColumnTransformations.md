@@ -2,6 +2,7 @@
 title: Data Processing with DBT and Snowflake
 layout: layouts/piece.njk
 section: sandbox
+group: Processing and quality
 sectionLabel: Sandbox
 permalink: /sandbox/DBTColumnTransformations/
 date: 2024-06-01

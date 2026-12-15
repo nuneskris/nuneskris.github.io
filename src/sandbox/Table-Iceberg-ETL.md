@@ -2,6 +2,7 @@
 title: Iceberg Setup with Spark ETL and Nessie Catalog - Part 2
 layout: layouts/piece.njk
 section: sandbox
+group: Lakehouse and storage
 sectionLabel: Sandbox
 permalink: /sandbox/Table-Iceberg-ETL/
 date: 2024-01-01

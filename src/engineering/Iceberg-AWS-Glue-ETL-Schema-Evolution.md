@@ -2,6 +2,7 @@
 title: "Iceberg on AWS: Part 3 - Glue Spark Evolves Schema"
 layout: layouts/piece.njk
 section: engineering
+group: File and table formats
 sectionLabel: Engineering
 permalink: /engineering/Iceberg-AWS-Glue-ETL-Schema-Evolution/
 date: 2024-07-01

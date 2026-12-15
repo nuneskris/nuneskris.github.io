@@ -2,6 +2,7 @@
 title: "Cloud Storage: Best practices"
 layout: layouts/piece.njk
 section: engineering
+group: File and table formats
 sectionLabel: Engineering
 permalink: /engineering/CloudStorage-Best-Practices/
 date: 2024-02-01

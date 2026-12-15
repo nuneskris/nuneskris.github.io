@@ -2,6 +2,7 @@
 title: Collect - Extract and Load Patterns
 layout: layouts/piece.njk
 section: architecture
+group: Collect
 sectionLabel: Architecture
 permalink: /architecture/Collect-ExtractLoad-Patterns/
 excerpt: Transfer data from source to taget

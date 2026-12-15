@@ -2,6 +2,7 @@
 title: "Iceberg on AWS: Part 1 - Hello World"
 layout: layouts/piece.njk
 section: sandbox
+group: Lakehouse and storage
 sectionLabel: Sandbox
 permalink: /sandbox/Iceberg-AWS/
 date: 2024-02-01

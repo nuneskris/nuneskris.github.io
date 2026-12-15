@@ -2,6 +2,7 @@
 title: Measure Data Architecture
 layout: layouts/piece.njk
 section: architecture
+group: Platform and governance
 sectionLabel: Architecture
 permalink: /architecture/Govern-Measure-Data-Architecture/
 excerpt: Consistency on what we measure and how we measure data domains. An method with an example scenario

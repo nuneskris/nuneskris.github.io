@@ -2,6 +2,7 @@
 title: Incremental Append Only Load with Airbyte Demo
 layout: layouts/piece.njk
 section: engineering
+group: Ingestion and loading
 sectionLabel: Engineering
 permalink: /engineering/IncrementalAppendLoad/
 date: 2024-06-01

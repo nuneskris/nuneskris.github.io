@@ -5,6 +5,11 @@ eyebrow: How data is managed
 summary: Frameworks and solution concepts that turn strategy into durable data platforms.
 section: architecture
 permalink: /architecture/
+groups:
+  - Collect
+  - Curate and store
+  - Master data
+  - Platform and governance
 redirect_from:
   - /publications/
   - /publications

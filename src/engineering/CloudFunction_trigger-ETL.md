@@ -2,6 +2,7 @@
 title: Trigger a function when a new file is uploaded to cloud storage
 layout: layouts/piece.njk
 section: engineering
+group: Ingestion and loading
 sectionLabel: Engineering
 permalink: /engineering/CloudFunction_trigger-ETL/
 date: 2024-03-01

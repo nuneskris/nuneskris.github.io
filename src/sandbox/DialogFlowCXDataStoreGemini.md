@@ -2,6 +2,7 @@
 title: GCP DialogFlowCX Data store LLM generated agent responses based Knowledgebase in Storage.
 layout: layouts/piece.njk
 section: sandbox
+group: Conversational AI
 sectionLabel: Sandbox
 permalink: /sandbox/DialogFlowCXDataStoreGemini/
 date: 2024-08-16

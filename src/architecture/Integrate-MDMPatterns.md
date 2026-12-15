@@ -2,6 +2,7 @@
 title: MDM Patterns. All are relevant and can coexist
 layout: layouts/piece.njk
 section: architecture
+group: Master data
 sectionLabel: Architecture
 permalink: /architecture/Integrate-MDMPatterns/
 excerpt: Leverage Business Capability Maps for Data Domains

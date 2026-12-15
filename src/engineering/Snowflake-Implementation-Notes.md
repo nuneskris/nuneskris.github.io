@@ -2,6 +2,7 @@
 title: Snowflake Implementation Notes
 layout: layouts/piece.njk
 section: engineering
+group: Delivery practices
 sectionLabel: Engineering
 permalink: /engineering/Snowflake-Implementation-Notes/
 date: 2020-03-01

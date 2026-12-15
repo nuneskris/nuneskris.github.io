@@ -54,6 +54,14 @@ module.exports = function (eleventyConfig) {
       .trim();
   });
 
+  eleventyConfig.addFilter("inGroup", (items, group) =>
+    (items || []).filter((item) => item.data.group === group)
+  );
+
+  eleventyConfig.addFilter("ungrouped", (items, groups) =>
+    (items || []).filter((item) => !(groups || []).includes(item.data.group))
+  );
+
   eleventyConfig.addFilter("navActive", (pageUrl, itemUrl) => {
     if (!pageUrl || !itemUrl) return false;
     if (itemUrl === "/") return pageUrl === "/";

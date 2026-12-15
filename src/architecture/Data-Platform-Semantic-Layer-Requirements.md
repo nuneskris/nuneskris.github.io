@@ -2,6 +2,7 @@
 title: Data Platform - Enteprise Semantic Layer Requirements
 layout: layouts/piece.njk
 section: architecture
+group: Platform and governance
 sectionLabel: Architecture
 permalink: /architecture/Data-Platform-Semantic-Layer-Requirements/
 excerpt: "Deliver Data as an Organized, Unified and Consistent Product"

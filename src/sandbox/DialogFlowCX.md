@@ -2,6 +2,7 @@
 title: "GCP DialogFlowCX: Setup, Flow, Intent, Entities and Parameters"
 layout: layouts/piece.njk
 section: sandbox
+group: Conversational AI
 sectionLabel: Sandbox
 permalink: /sandbox/DialogFlowCX/
 date: 2024-08-16

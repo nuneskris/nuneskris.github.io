@@ -2,6 +2,7 @@
 title: Data Fabric simply explained
 layout: layouts/piece.njk
 section: foundation
+group: Analytics architectures
 sectionLabel: Foundation
 permalink: /foundation/2-8-0Data-frabic-overview/
 date: 2024-02-17

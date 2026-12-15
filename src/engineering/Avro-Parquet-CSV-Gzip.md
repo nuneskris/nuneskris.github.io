@@ -2,6 +2,7 @@
 title: Avro vs Parquet vs CSV Demo
 layout: layouts/piece.njk
 section: engineering
+group: File and table formats
 sectionLabel: Engineering
 permalink: /engineering/Avro-Parquet-CSV-Gzip/
 date: 2024-07-01

@@ -2,6 +2,7 @@
 title: "Local Development: AWS Lambda deployed in Docker with DynamoDB in NoSQLWorkbench"
 layout: layouts/piece.njk
 section: sandbox
+group: Cloud infrastructure
 sectionLabel: Sandbox
 permalink: /sandbox/localAWSLambdaDynamoDB/
 date: 2024-03-01

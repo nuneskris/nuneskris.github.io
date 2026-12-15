@@ -2,6 +2,7 @@
 title: What is it that we want from our data architecture
 layout: layouts/piece.njk
 section: foundation
+group: Data strategy
 sectionLabel: Foundation
 permalink: /foundation/1-0-0DataStrategyVison/
 excerpt: "This is the dream:  We strive for a unified and usable data and analytic platform <br/><img src='/images/portfolio/pub_vision_dream.png'>"
