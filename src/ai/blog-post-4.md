@@ -2,6 +2,7 @@
 title: SpaceTitanic Pipeline - Model Impute - 81 score
 layout: layouts/piece.njk
 section: ai
+group: Machine learning
 sectionLabel: AI
 permalink: /ai/blog-post-4/
 date: 2024-06-01

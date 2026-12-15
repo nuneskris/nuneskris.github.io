@@ -2,6 +2,7 @@
 title: Machine Learning for daily tasks
 layout: layouts/piece.njk
 section: ai
+group: Machine learning
 sectionLabel: AI
 permalink: /ai/blog-post-5/
 date: 2015-08-14

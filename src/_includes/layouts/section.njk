@@ -43,12 +43,14 @@ layout: layouts/base.njk
     </nav>
     {% for g in groups %}
       {% set items = collections[section] | inGroup(g) %}
-      {% if items.length %}
-        <div class="piece-group" id="{{ g | slugify }}">
-          <h2 class="section-heading">{{ g }}</h2>
+      <div class="piece-group" id="{{ g | slugify }}">
+        <h2 class="section-heading">{{ g }}</h2>
+        {% if items.length %}
           {{ pieceList(items) }}
-        </div>
-      {% endif %}
+        {% else %}
+          <p class="piece-group-empty">Articles coming soon.</p>
+        {% endif %}
+      </div>
     {% endfor %}
     {% if ungrouped.length %}
       <div class="piece-group" id="more">

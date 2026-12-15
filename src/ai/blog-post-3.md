@@ -2,6 +2,7 @@
 title: Blog Post number 3
 layout: layouts/piece.njk
 section: ai
+group: Machine learning
 sectionLabel: AI
 permalink: /ai/blog-post-3/
 date: 2014-08-14

@@ -2,6 +2,7 @@
 title: Hello PyTorch
 layout: layouts/piece.njk
 section: ai
+group: Machine learning
 sectionLabel: AI
 permalink: /ai/01-post-1/
 date: 2024-09-14

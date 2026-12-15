@@ -5,6 +5,9 @@ eyebrow: Applied AI
 summary: Notes and long-form pieces on AI in practice.
 section: ai
 permalink: /ai/
+groups:
+  - Agentic AI Fundamentals
+  - Machine learning
 redirect_from:
   - /machine-learning/
   - /machine-learning
