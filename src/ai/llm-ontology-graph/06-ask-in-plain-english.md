@@ -647,6 +647,202 @@ Answers that rely on the *derived* `SUPPLIES` relationships (here CQ1 and CQ2) *
 `via` (the agreements) but no `sources` of their own. Provenance for derived facts has to be *derived too*; that's a gap we left open (see decisions).
 
 ---
+## Step 8.1 — Inside the exam: one question, every stage's input and output
+
+| | |
+|---|---|
+| **What** | Re-run CQ6 (*shipments in transit to the Lyon plant*) through the pipeline **and** its scoring with `log=True`, which prints the **IN** and **OUT** of every stage, including exactly what is sent to Claude and what comes back. |
+| **Who** | 🤖 → 🔒 → 🗄️ → 🤖 (the pipeline, `qa.ask`), then 🐍 → 🤖 (the scoring, `qa.score`) |
+| **Why** | Step 8 shows only scores. Here you can see what each score is made of, and where a wrong answer would come from. CQ6 is also the question that fails in Step 9. |
+| **In → Out** | one question → 6 stages, each printed as IN → OUT |
+
+The stages:
+
+| # | Stage | IN | OUT |
+|---|---|---|---|
+| ① | 🤖 Claude writes Cypher | system prompt (rules) + user message (`<schema>`, `<question>`) | a `CypherQuery`: the query + a one-line explanation |
+| ② | 🔒 Lock 1: keyword check | the query text | pass / refuse |
+| ③ | 🗄️ Neo4j, read-only transaction (lock 2) | the query + the `$asOf` parameter | rows |
+| ④ | 🤖 Claude writes the answer | `<question>`, `<query>`, `<results>` (the rows) | an `Answer`: text + sources |
+| ⑤ | 🐍 Value recall | the answer key's rows (Step 7) + the pipeline's rows | the share of answer-key values found |
+| ⑥ | 🤖 Claude as judge | `<question>`, `<reference_result>`, `<answer>` | a `Judgement`: verdict + reason |
+
+Each Claude call (①, ④, ⑥) prints its prompt and reply. The ~55-line schema is shortened (Step 2 prints it in full). These calls reuse the answers saved during Step 8, so this step costs nothing.
+
+```python
+cq = "CQ6"
+trace = qa.ask(questions[cq], onto, driver, schema, AS_OF, log=True)        # stages ① to ④
+```
+
+```text
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+① 🤖 CLAUDE WRITES ONE CYPHER QUERY
+   IN schema + question  →  OUT one Cypher query
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   (call: model=claude-opus-5-5, effort=medium, reply must fit the form CypherQuery)
+
+════ IN  system prompt (the rules):
+   You translate questions about a supply-chain knowledge graph into ONE read-only Cypher query for Neo4j 5.
+   Rules:
+   - Use only the labels, relationship types and properties in the schema. Respect relationship directions.
+   - Read-only: never use CREATE, MERGE, SET, DELETE, REMOVE, DROP, LOAD CSV, or procedures that write.
+   - Match entities by name case-insensitively and allow partial matches (toLower(...) CONTAINS ...), checking aliases too.
+   - Return readable values (names, numbers, dates), not internal ids or whole nodes.
+   - When the answer depends on documents, also return the `sources` of the key node or relationship in a column named sources.
+   - Questions about 'now', 'current' or 'today' use the parameter $asOf (a 'YYYY-MM-DD' string; wrap it as date($asOf)).
+
+════ IN  user message (the data, fenced in tags):
+   <schema>
+   NODE LABELS (every node also carries :Entity and the labels of all its parent classes):
+   - :City: A city where facilities are located.
+   - :Country: A country. A node of its own, so 'everything in Poland' is a graph walk, not text matching.
+   - :Facility: A physical site operated by an organization.
+   - :Item: Any physical thing that moves through the supply chain.
+   - :Manufacturer (also :Organization): An organization that manufactures finished products.
+   ... (49 more schema lines, printed in full in Step 2)
+   </schema>
+   
+   <question>
+   Which shipments are in transit to the Lyon plant, and what do they carry?
+   </question>
+
+════ OUT Claude's reply (saved answer reused: data/qa/cypher_43ac50b22818e35e.json):
+   {
+     "cypher": "MATCH (s:Shipment)-[:SHIPS_TO]->(f:Plant) OPTIONAL MATCH (f)-[:LOCATED_IN]->(c:City) WITH s, f, c WHERE (toLower(f.name) CONTAINS 'lyon' OR any(a IN coalesce(f.aliases, []) WHERE toLower(a) CONTAINS 'lyon') OR toLower(coalesce(c.name, '')) CONTAINS 'lyon') AND (s.status IS NULL OR toLower(s.status) <> 'delivered') OPTIONAL MATCH (s)-[:CARRIES]->(i:Item) OPTIONAL MATCH (s)-[:SHIPS_FROM]->(src:Facility) RETURN s.name AS shipment, s.status AS status, s.shipDate AS shipDate, src.name AS shipsFrom, f.name AS shipsTo, i.name AS item, i.sku AS sku, s.quantity AS quantity, s.sources AS sources ORDER BY s.shipDate",
+     "explanation": "Finds shipments going to the plant in Lyon whose status is not 'delivered' (delayed or unknown), so they are treated as in transit. It returns each shipment with the item it carries, the quantity, its origin and its source documents."
+   }
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+② 🔒 LOCK 1: KEYWORD CHECK
+   IN the query  →  OUT pass / refuse
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+════ IN  the query (no CREATE, MERGE, SET, DELETE, ... allowed):
+   MATCH (s:Shipment)-[:SHIPS_TO]->(f:Plant) OPTIONAL MATCH (f)-[:LOCATED_IN]->(c:City) WITH s, f, c WHERE (toLower(f.name) CONTAINS 'lyon' OR any(a IN coalesce(f.aliases, []) WHERE toLower(a) CONTAINS 'lyon') OR toLower(coalesce(c.name, '')) CONTAINS 'lyon') AND (s.status IS NULL OR toLower(s.status) <> 'delivered') OPTIONAL MATCH (s)-[:CARRIES]->(i:Item) OPTIONAL MATCH (s)-[:SHIPS_FROM]->(src:Facility) RETURN s.name AS shipment, s.status AS status, s.shipDate AS shipDate, src.name AS shipsFrom, f.name AS shipsTo, i.name AS item, i.sku AS sku, s.quantity AS quantity, s.sources AS sources ORDER BY s.shipDate
+
+════ OUT passed
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+③ 🗄️ NEO4J RUNS THE QUERY (LOCK 2: inside a READ transaction)
+   IN query + parameters  →  OUT rows
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+════ IN  the same query, with parameters:
+   {"asOf": "2026-12-01"}
+
+════ OUT 1 row(s):
+   {"shipment": "SH-1042", "status": "delayed", "shipDate": "2026-03-03", "shipsFrom": "VoltCells warehouse in Wrocław", "shipsTo": "Acme plant in Lyon", "item": "Li-ion cell 21700", "sku": "CL-21700", "quantity": 20000, "sources": ["email", "story"]}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+④ 🤖 CLAUDE WRITES THE ANSWER FROM THE ROWS ONLY
+   IN question + query + rows  →  OUT answer + sources
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   (call: model=claude-opus-5-5, effort=low, reply must fit the form Answer)
+
+════ IN  system prompt (the rules):
+   You answer questions about a supply-chain knowledge graph using ONLY the query results provided.
+   Do not add outside knowledge. If the results are empty, say the graph contains no answer.
+   Mention which documents the facts come from when the results include sources. Be concise (1-4 sentences or a short list).
+
+════ IN  user message (the data, fenced in tags):
+   <question>Which shipments are in transit to the Lyon plant, and what do they carry?</question>
+   <query>
+   MATCH (s:Shipment)-[:SHIPS_TO]->(f:Plant) OPTIONAL MATCH (f)-[:LOCATED_IN]->(c:City) WITH s, f, c WHERE (toLower(f.name) CONTAINS 'lyon' OR any(a IN coalesce(f.aliases, []) WHERE toLower(a) CONTAINS 'lyon') OR toLower(coalesce(c.name, '')) CONTAINS 'lyon') AND (s.status IS NULL OR toLower(s.status) <> 'delivered') OPTIONAL MATCH (s)-[:CARRIES]->(i:Item) OPTIONAL MATCH (s)-[:SHIPS_FROM]->(src:Facility) RETURN s.name AS shipment, s.status AS status, s.shipDate AS shipDate, src.name AS shipsFrom, f.name AS shipsTo, i.name AS item, i.sku AS sku, s.quantity AS quantity, s.sources AS sources ORDER BY s.shipDate
+   </query>
+   <results>
+   [
+    {
+     "shipment": "SH-1042",
+     "status": "delayed",
+     "shipDate": "2026-03-03",
+     "shipsFrom": "VoltCells warehouse in Wrocław",
+     "shipsTo": "Acme plant in Lyon",
+     "item": "Li-ion cell 21700",
+     "sku": "CL-21700",
+     "quantity": 20000,
+     "sources": [
+      "email",
+      "story"
+     ]
+    }
+   ]
+   </results>
+
+════ OUT Claude's reply (saved answer reused: data/qa/answer_45abdb7c6b0e474b.json):
+   {
+     "answer": "One shipment headed to the Acme plant in Lyon is not yet delivered: SH-1042, shipped 2026-03-03 from the VoltCells warehouse in Wrocław. It carries 20,000 Li-ion 21700 cells (SKU CL-21700). Its status is \"delayed\" rather than strictly \"in transit\". These facts come from the email and story documents.",
+     "sources": [
+       "email",
+       "story"
+     ]
+   }
+```
+
+```python
+scored = qa.score(questions[cq], reference_rows[cq], trace, log=True)       # stages ⑤ and ⑥
+print("\nRESULT:", scored)
+```
+
+```text
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+⑤ 🐍 VALUE RECALL (objective)
+   IN reference rows + pipeline rows  →  OUT share of reference values found
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+════ IN  values in the reference rows (the answer key):
+   20000, delayed, li-ion cell 21700, sh-1042
+
+════ IN  values in the rows the pipeline got:
+   20000, 2026-03-03, acme plant in lyon, cl-21700, delayed, email, li-ion cell 21700, sh-1042, story, voltcells warehouse in wrocław
+
+════ OUT recall = 4/4 = 1.00
+   missing: nothing
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+⑥ 🤖 CLAUDE AS JUDGE (semantic)
+   IN question + reference rows + the answer  →  OUT verdict + reason
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   (call: model=claude-opus-5-5, effort=low, reply must fit the form Judgement)
+
+════ IN  system prompt (the rules):
+   You grade answers from a question-answering system over a knowledge graph.
+   You get the question, the REFERENCE result (ground truth, from a hand-written query) and the system's ANSWER.
+   correct = same facts as the reference (wording and extra helpful context are fine);
+   partially_correct = some reference facts missing or one wrong detail; incorrect = wrong or no answer.
+
+════ IN  user message (the data, fenced in tags):
+   <question>Which shipments are in transit to the Lyon plant, and what do they carry?</question>
+   <reference_result>
+   [
+    {
+     "shipment": "SH-1042",
+     "status": "delayed",
+     "carries": "Li-ion cell 21700",
+     "quantity": 20000
+    }
+   ]
+   </reference_result>
+   <answer>One shipment headed to the Acme plant in Lyon is not yet delivered: SH-1042, shipped 2026-03-03 from the VoltCells warehouse in Wrocław. It carries 20,000 Li-ion 21700 cells (SKU CL-21700). Its status is "delayed" rather than strictly "in transit". These facts come from the email and story documents.</answer>
+
+════ OUT Claude's reply (saved answer reused: data/qa/judge_a32261d26942837e.json):
+   {
+     "verdict": "correct",
+     "reason": "The answer names the same shipment (SH-1042) with the delayed status and the same cargo of 20,000 Li-ion 21700 cells; the extra details are additional context."
+   }
+
+RESULT: {'recall': 1.0, 'verdict': 'correct', 'reason': 'The answer names the same shipment (SH-1042) with the delayed status and the same cargo of 20,000 Li-ion 21700 cells; the extra details are additional context.', 'retried': False}
+```
+
+> **What you just saw:** The whole exam is just this, eight times. A few things to notice:
+* **Only stage ③ touches the data.** Claude never sees the graph: in ① it sees the *schema*, and in ④ it sees only the *rows* Neo4j returned. Whatever is wrong in the rows will be wrong in the answer.
+* **Claude's input in ① is where the ontology matters.** The schema's line `Shipment.status values in use: delayed, delivered` is why Claude wrote a status filter that matches real data. In Step 9 that line is missing, Claude guesses `'transit'`, stage ③ returns 0 rows, and stage ④ faithfully answers "none".
+* **The prompts are fenced** (`<schema>`, `<question>`, `<results>`, ...): rules in the system prompt, data in the user message (the extraction experiment, Concept 11).
+* **Both locks sit between ① and ③.** Whatever text comes out of ①, the database only runs it read-only.
+* **The two scores look at different things:** recall (⑤) compares *values in the rows*, so it can't tell a wrong answer from good rows; the judge (⑥) reads the *answer text*, so it catches that, but it's itself an LLM.
+
+---
 ## Step 9 — The comparison: what if Claude only saw the database structure?
 
 | | |
@@ -730,54 +926,54 @@ print(f"\nCorrect: ontology {sum(r['verdict'] == 'correct' for r in results)}/8 
      schema from ONTOLOGY    schema from NEO4J       
 CQ1  correct                 correct                 
 CQ2  correct                 correct                 
-CQ3  correct                 partially_correct       
+CQ3  correct                 correct                 
 CQ4  correct                 correct                 
 CQ5  correct                 correct                 
 CQ6  correct                 incorrect               
 CQ7  correct                 correct                 
 CQ8  correct                 correct                 
 
-Correct: ontology 8/8   vs   Neo4j structure only 6/8
+Correct: ontology 8/8   vs   Neo4j structure only 7/8
 ```
 
 ---
-## Step 10 — Look at the two failures closely
+## Step 10 — Look at the two weak answers closely
 
 | | |
 |---|---|
-| **What** | For each question that failed with the structure-only schema, compare the two queries Claude wrote. |
+| **What** | For CQ3 and CQ6, compare the queries Claude wrote with each schema, then what the structure-only run returned, answered and was scored. |
 | **Who** | 🐍 prints; 🧑 you read. |
-| **Why** | A score says *how often*; the queries say *why*. |
+| **Why** | A score says *how often*; the queries say *why*. And a score can hide a wrong query (CQ3). |
 | **In → Out** | → side-by-side queries |
 
 ```python
-for a, b in zip(results, results_db):
-    if b["verdict"] == "correct":
-        continue
-    print(f"══ {a['cq']}: {questions[a['cq']]}")
-    print("\n── with the ONTOLOGY schema (correct):\n" + a["trace"]["attempts"][-1]["cypher"])
+for cq in ("CQ3", "CQ6"):
+    a = next(r for r in results if r["cq"] == cq)
+    b = next(r for r in results_db if r["cq"] == cq)
+    print(f"══ {cq}: {questions[cq]}")
+    print("\n── with the ONTOLOGY schema:\n" + a["trace"]["attempts"][-1]["cypher"])
     print("\n── with the NEO4J-STRUCTURE schema:\n" + b["trace"]["attempts"][-1]["cypher"])
     print("\n   rows:", json.dumps(b["trace"]["rows"], ensure_ascii=False)[:300])
-    print("   answer:", b["trace"]["answer"]["answer"].replace("\n", " ")[:300])
-    print("   judge:", b["verdict"], "-", b["reason"], "\n")
+    print("   answer:", b["trace"]["answer"]["answer"].replace("\n", " ")[:400])
+    print(f"   scores: recall {b['recall']:.2f}, judge {b['verdict']} - {b['reason']}\n")
 ```
 
 ```text
 ══ CQ3: What is the lead time of each part in the E-Bike X1, and which is the longest?
 
-── with the ONTOLOGY schema (correct):
+── with the ONTOLOGY schema:
 MATCH (p:Product) WHERE toLower(p.name) CONTAINS 'e-bike x1' OR any(a IN coalesce(p.aliases, []) WHERE toLower(a) CONTAINS 'e-bike x1') MATCH (p)-[:HAS_COMPONENT*1..]->(part:Part) WITH DISTINCT part MATCH (s:Supplier)-[:HAS_AGREEMENT]->(ag:SupplyAgreement)-[:COVERS_PART]->(part) WHERE ag.validFrom IS NULL OR ag.validFrom <= date($asOf) WITH part, s, ag ORDER BY coalesce(ag.validFrom, date('0001-01-01')) DESC WITH part, s, collect(ag)[0] AS cur WITH collect({part: part.name, supplier: s.name, lt: cur.leadTimeDays, validFrom: cur.validFrom, sources: cur.sources}) AS rows WITH rows, reduce(m = null, r IN rows | CASE WHEN r.lt IS NOT NULL AND (m IS NULL OR r.lt > m) THEN r.lt ELSE m END) AS maxLt UNWIND rows AS r RETURN r.part AS part, r.supplier AS supplier, r.lt AS leadTimeDays, r.validFrom AS validFrom, coalesce(r.lt = maxLt, false) AS isLongest, r.sources AS sources ORDER BY leadTimeDays DESC
 
 ── with the NEO4J-STRUCTURE schema:
 MATCH (p:Product) WHERE toLower(p.name) CONTAINS 'e-bike x1' OR toLower(coalesce(p.sku,'')) CONTAINS 'e-bike x1' MATCH (p)-[:HAS_COMPONENT*1..]->(part:Part) WITH DISTINCT p, part OPTIONAL MATCH (sa:SupplyAgreement)-[:COVERS_PART]->(part) OPTIONAL MATCH (s:Supplier)-[:HAS_AGREEMENT]->(sa) WITH p, part, max(sa.leadTimeDays) AS leadTimeDays, collect(DISTINCT s.name) AS suppliers, collect(DISTINCT sa.name) AS agreements, reduce(acc = [], x IN collect(coalesce(sa.sources, [])) | acc + x) AS srcs WITH collect({product: p.name, part: part.name, sku: part.sku, leadTimeDays: leadTimeDays, suppliers: suppliers, agreements: agreements, sources: srcs}) AS rows, max(leadTimeDays) AS maxLead UNWIND rows AS r RETURN r.product AS product, r.part AS part, r.sku AS sku, r.leadTimeDays AS leadTimeDays, r.suppliers AS suppliers, r.agreements AS agreements, (r.leadTimeDays IS NOT NULL AND r.leadTimeDays = maxLead) AS isLongest, r.sources AS sources ORDER BY leadTimeDays DESC
 
    rows: [{"product": "E-Bike X1", "part": "battery pack BP-500", "sku": "BP-500", "leadTimeDays": null, "suppliers": [], "agreements": [], "isLongest": false, "sources": []}, {"product": "E-Bike X1", "part": "hub motor HM-250", "sku": "HM-250", "leadTimeDays": 60, "suppliers": ["DriveCo"], "agreements": ["D
-   answer: E-Bike X1 part lead times: hub motor HM-250 – 60 days (DriveCo); aluminium frame FR-AL7 – 35 days (max across Alu Tech and Ferro Frames agreements); Li-ion cell 21700 (CL-21700) – 28 days (VoltCells, max across its current and 1 April 2026 agreements); battery management board BMS-12 – 14 days (Circ
-   judge: partially_correct - The answer gets the longest lead time right (hub motor HM-250, 60 days) and the other parts' values, but it folds the frame into a single 35-day figure, leaving out that Alu Tech supplies it at 28 days. 
+   answer: Lead times for E-Bike X1 parts: hub motor HM-250 – 60 days (DriveCo); aluminium frame FR-AL7 – 35 days (max across Ferro Frames and Alu Tech agreements); Li-ion cell 21700 (CL-21700) – 28 days (VoltCells, max across its agreements, including one from 1 April 2026); battery management board BMS-12 – 14 days (Circuitra); battery pack BP-500 – no lead time recorded (no supply agreement in the graph).
+   scores: recall 1.00, judge correct - The answer gives every part's lead time and names the hub motor at 60 days as the longest; collapsing the frame's two supplier rows into a stated maximum of 35 days is a reasonable aggregation that keeps the reference facts.
 
 ══ CQ6: Which shipments are in transit to the Lyon plant, and what do they carry?
 
-── with the ONTOLOGY schema (correct):
+── with the ONTOLOGY schema:
 MATCH (s:Shipment)-[:SHIPS_TO]->(f:Plant) OPTIONAL MATCH (f)-[:LOCATED_IN]->(c:City) WITH s, f, c WHERE (toLower(f.name) CONTAINS 'lyon' OR any(a IN coalesce(f.aliases, []) WHERE toLower(a) CONTAINS 'lyon') OR toLower(coalesce(c.name, '')) CONTAINS 'lyon') AND (s.status IS NULL OR toLower(s.status) <> 'delivered') OPTIONAL MATCH (s)-[:CARRIES]->(i:Item) OPTIONAL MATCH (s)-[:SHIPS_FROM]->(src:Facility) RETURN s.name AS shipment, s.status AS status, s.shipDate AS shipDate, src.name AS shipsFrom, f.name AS shipsTo, i.name AS item, i.sku AS sku, s.quantity AS quantity, s.sources AS sources ORDER BY s.shipDate
 
 ── with the NEO4J-STRUCTURE schema:
@@ -785,17 +981,27 @@ MATCH (s:Shipment)-[st:SHIPS_TO]->(p:Plant) WHERE toLower(p.name) CONTAINS 'lyon
 
    rows: []
    answer: The graph contains no answer: no shipments were found in transit to a plant matching 'Lyon', so there is no information on what such shipments would carry.
-   judge: incorrect - The reference shows shipment SH-1042 (delayed) carrying 20000 Li-ion cell 21700 to Lyon, but the answer claims no shipments exist. 
+   scores: recall 0.00, judge incorrect - The reference shows shipment SH-1042 (delayed) carrying 20000 Li-ion cell 21700 to Lyon, but the answer claims no shipments exist.
 ```
 
-> **What you just saw:** **CQ3 (time):** without the ontology's rule for `validFrom`, Claude never used `$asOf` or `validFrom`. Instead it took the *highest*
-lead time per part across all agreements. For the cells that gives 28 days, right only **by luck**: the newer agreement happens to be the longer one.
-For the frame it folded two suppliers into one figure (35 days) and lost Alu Tech's 28. The rule lives in the ontology, so only the ontology schema could tell it.
-(An earlier run of this same comparison failed differently: it called the expired 21-day agreement "current". Same missing rule, a different wrong guess.)
-**CQ6 (values):** without the list of status values, Claude guessed `status CONTAINS 'transit'`. No shipment has that status (they're
-`delayed` / `delivered`), so it got zero rows and **confidently answered "no such shipment"**. That's the most dangerous kind of error:
-wrong, plausible, and nothing in the answer hints at it.
-Both failures are about **meaning**, not syntax. The database knows its *structure*; only the ontology knows what the data *means*.
+> **What you just saw:** Two different ways a missing piece of meaning shows up.
+
+**CQ6 (values): a visible failure.** Without the list of status values, Claude guessed `status CONTAINS 'transit'`. No shipment has that status (they're
+`delayed` / `delivered`), so it got zero rows and **confidently answered "no such shipment"**. Both scores caught it. Still the most dangerous kind of error
+for a *user*: wrong, plausible, and nothing in the answer hints at it.
+
+**CQ3 (time): a hidden failure.** Without the ontology's rule for `validFrom`, Claude never used `$asOf` or `validFrom`. It took the *highest* lead time
+per part across all agreements. For the cells that gives 28 days, right only **by luck** (the newer agreement happens to be the longer one). For the frame
+it folded two suppliers into one figure (35 days) and lost Alu Tech's 28. **The query is wrong, yet it scored "correct"**: recall finds every reference value
+somewhere in the rows, and the judge accepted "35 days (max across both suppliers)" as a reasonable summary.
+
+**The judge is not stable.** An earlier run of this same comparison judged the *same* query and the *same* facts **partially correct**, for exactly the folded frame.
+The only difference: the graph had been reloaded (the Neo4j experiment re-run), so Neo4j returned the rows **in a different order** (this query
+doesn't fully sort them). New prompt text, new answer, different verdict. So the headline 8/8 vs 7/8 has a ±1 wobble at the borderline. 
+(And an even earlier run failed CQ3 differently: it called the expired 21-day agreement "current". Same missing rule, a different wrong guess.)
+
+Both problems are about **meaning**, not syntax. The database knows its *structure*; only the ontology knows what the data *means*.
+And **read the queries, not just the scores**: CQ3's flaw is obvious in the Cypher and invisible in the numbers.
 
 ---
 ## What this experiment taught us
@@ -809,7 +1015,8 @@ Both failures are about **meaning**, not syntax. The database knows its *structu
 | Reference queries contain judgement calls | 7 | Defining "correct" is design work. The answer key encodes your choices. |
 | 8/8 with the ontology schema | 8 | On a small, clean graph, text-to-Cypher with good context is very reliable. |
 | Derived facts can't cite sources | 8 | Provenance must be propagated when facts are derived. |
-| 6/8 with Neo4j's structure only | 9–10 | **The ontology's value is meaning**: rules and vocabulary the database can't tell you. |
+| 7/8 with Neo4j's structure only, and CQ3's query wrong despite "correct" | 9–10 | **The ontology's value is meaning**: rules and vocabulary the database can't tell you. |
+| Same query, rows in a new order → the judge's verdict flipped | 10 | **LLM judges wobble at the borderline**: read the queries; don't trust a ±1 difference. |
 
 **Across all six experiments:** the ontology was the contract at every step: it shaped what the LLM extracted, what the validator rejected,
 how Neo4j stored the facts, and how the LLM asked questions.
@@ -825,7 +1032,7 @@ The table above is *what happened*. These are the lessons to carry into your own
 
 **2. Give the query writer meaning and values, not just structure.**
 * **Do:** generate the schema context from the ontology (meanings, rules, derived/transitive hints) and add real values from the database (names, status codes).
-* **Why:** with structure only, 2 of 8 answers were wrong: one missed the time rule, one guessed a status value that doesn't exist (Steps 9–10).
+* **Why:** with structure only, 2 of 8 queries were wrong: one ignored the time rule, one guessed a status value that doesn't exist (Steps 9–10). Only one of them was *scored* wrong.
 * **Watch out:** a rule that lives only in hand-written queries is invisible to the LLM. Write it into the ontology.
 
 **3. Treat LLM-generated queries as untrusted code.**
@@ -838,7 +1045,8 @@ The table above is *what happened*. These are the lessons to carry into your own
 
 **5. Measure with an answer key, two ways.**
 * **Do:** write reference queries for your test questions, compare *results* (not query text), and score with both an objective measure (value recall) and an LLM judge.
-* **Why:** recall catches missing data; the judge catches a misleading answer. Together they turn "seems to work" into 8/8 vs 6/8.
+* **Why:** recall catches missing data; the judge catches a misleading answer. Together they turn "seems to work" into a number (8/8 vs 7/8).
+* **Watch out:** both can pass a wrong query (CQ3 in Step 10), and the judge can change its verdict when only the row order changes. Read the queries behind borderline scores, and fix the order of results (`ORDER BY` every column) so re-runs are comparable.
 * **Watch out:** writing the answer key is design work: record the judgement calls ("delayed counts as in transit") next to the queries.
 
 **6. Hunt for silent failures.**
@@ -847,7 +1055,7 @@ The table above is *what happened*. These are the lessons to carry into your own
 
 **7. Prove each component's value by ablation.**
 * **Do:** to know if a part matters (the ontology, a prompt rule, an input), swap only that part and re-run the same evaluation.
-* **Why:** that's how this experiment measured the ontology's contribution (8/8 vs 6/8) instead of assuming it.
+* **Why:** that's how this experiment measured the ontology's contribution (8/8 vs 7/8, plus one wrong query the scores missed) instead of assuming it.
 
 > **In one line:** the LLM translates and the database answers; give it meaning, lock it down, and measure it against an answer key.
 
