@@ -1,5 +1,5 @@
 ---
-title: "Module 6 — Ask the graph questions in plain English"
+title: "Ask the graph questions in plain English"
 layout: layouts/piece.njk
 section: ai
 group: LLMs, Ontologies and Knowledge Graphs
@@ -10,7 +10,7 @@ date: 2026-12-15
 excerpt: "You type a question; **Claude writes a Cypher query**, Neo4j runs it **read-only**, and Claude turns the rows into a short answer with sources. Then we **measure** how often that's right."
 ---
 
-> 💻 **Code for this module:** [the notebook](https://github.com/nuneskris/learnLLMOntoGraph/blob/main/notebooks/06_ask_in_plain_english.ipynb) · [`qa.py`](https://github.com/nuneskris/learnLLMOntoGraph/blob/main/src/ontograph/qa.py) · [all helper code](https://github.com/nuneskris/learnLLMOntoGraph/tree/main/src/ontograph) · [the full project on GitHub](https://github.com/nuneskris/learnLLMOntoGraph)
+> 💻 **Code for this experiment:** [the notebook](https://github.com/nuneskris/learnLLMOntoGraph/blob/main/notebooks/06_ask_in_plain_english.ipynb) · [`qa.py`](https://github.com/nuneskris/learnLLMOntoGraph/blob/main/src/myontograph/qa.py) · [all helper code](https://github.com/nuneskris/learnLLMOntoGraph/tree/main/src/myontograph) · [the full project on GitHub](https://github.com/nuneskris/learnLLMOntoGraph)
 
 ### In one sentence
 You type a question; **Claude writes a Cypher query**, Neo4j runs it **read-only**, and Claude turns the rows into a short answer
@@ -23,7 +23,6 @@ come from a structured, checkable graph instead of the LLM's memory.
 
 ### Where we are in the project
 ```
- Module 1       Module 2       Module 3       Module 4       Module 5       ► Module 6 ◄
  Hand-built →  LLM drafts  →  LLM extracts → Validate   →   Load into  →   Ask questions
  ontology      ontology       facts          the facts      Neo4j          in plain English
  (done)        (done)         (done)         (done)         (done)         (THIS NOTEBOOK)
@@ -33,7 +32,7 @@ come from a structured, checkable graph instead of the LLM's memory.
 | Icon | Actor | Role in this notebook |
 |---|---|---|
 | 🧑 | **You** | Ask questions; wrote the competency questions; judge-of-last-resort on what "correct" means |
-| 🐍 | **Python code** (`src/ontograph/qa.py`) | Builds the schema description from the ontology, runs the safety checks, scores the answers |
+| 🐍 | **Python code** (`src/myontograph/qa.py`) | Builds the schema description from the ontology, runs the safety checks, scores the answers |
 | 🤖 | **Claude** | Writes Cypher, fixes it if it fails, writes the answer, and grades answers (as a "judge") |
 | 🗄️ | **Neo4j** | Runs the queries, in read-only mode |
 
@@ -54,7 +53,179 @@ come from a structured, checkable graph instead of the LLM's memory.
 > answers with sources (r2), one retry on error (s2).
 >
 > 💰 Every Claude call is cached in `data/qa/` (keyed by its exact prompt). Re-running costs nothing.
-> 🐳 Needs Neo4j running (`docker compose up -d`) with the Module 5 data loaded.
+> 🐳 Needs Neo4j running (`docker compose up -d`) with the data from the Neo4j experiment loaded.
+
+---
+## Before we start — the concepts behind `qa.py`
+
+| | |
+|---|---|
+| **What** | The ideas that `src/myontograph/qa.py` is built on, one at a time, each with the step where you'll see it in action. |
+| **Who** | 🐍 Small offline examples. Neither Neo4j nor 🤖 Claude is needed for this section. |
+| **Why** | The steps below show the pipeline answering questions. These concepts explain *why it's built this way*: how to give an LLM the right context, keep it from doing harm, and measure whether it works. They apply to any LLM that writes queries or code. |
+| **In → Out** | the concepts → small examples |
+
+| # | Concept | In one line | Seen in |
+|---|---|---|---|
+| 1 | Text-to-query, and GraphRAG | The LLM translates the question; the database finds the facts; the LLM phrases the answer. | Step 4 |
+| 2 | Schema context: structure, meaning, values | What the query writer needs to know, in three layers. | Steps 2, 9, 10 |
+| 3 | Grounded answers | The answer may use only the rows the query returned. | Steps 4, 8 |
+| 4 | Defense in depth | A prompt rule, a text check and a read-only transaction: three layers, only the last is a guarantee. | Steps 3, 5 |
+| 5 | Self-correction from errors | The database's error message is the best hint for fixing a query. | Step 6 |
+| 6 | Evaluation with an answer key | Compare *results*, not query text, against hand-written reference queries. | Steps 7, 8 |
+| 7 | Two scores: recall and an LLM judge | One checks the data is there, the other that the answer says it correctly. | Step 8 |
+| 8 | Silent failures | An empty result reads like a confident "no". | Step 10 |
+| 9 | Ablation | Change one input, keep everything else, and measure the difference. | Step 9 |
+| 10 | Caching by content | The same prompt reuses the saved answer; a changed prompt asks again. | all steps |
+
+### Concept 1 — Text-to-query, and GraphRAG
+
+There are two broad ways for an LLM to answer *"which parts are single-sourced?"*:
+
+| | From the LLM's memory or documents | From the graph (this experiment) |
+|---|---|---|
+| Who finds the facts | the LLM, by reading | the database, by running a query |
+| Counting, joining, multi-hop | error-prone | exact |
+| Can be checked | hard: where did the claim come from? | yes: the query, the rows, and each fact's sources |
+| Weak at | precise aggregation | questions the schema can't express |
+
+The pipeline splits the work into three roles: the LLM **translates** the question into Cypher (*text-to-query*, a form of semantic parsing),
+the database **computes** the answer, and the LLM **phrases** it. Using a knowledge graph as the retrieval step for an LLM is usually called **GraphRAG**.
+
+### Concept 2 — Schema context: structure, meaning, values
+
+A query writer, human or LLM, needs three layers of knowledge about a database:
+
+| Layer | Example | Neo4j can tell you? | The ontology can tell you? |
+|---|---|---|---|
+| **Structure** | labels, relationship types and directions, property names | ✓ | ✓ |
+| **Meaning and rules** | what a `SupplyAgreement` is; "no `validFrom` = in force from the start"; `SUPPLIES` is derived; `HAS_COMPONENT` is transitive | ✗ | ✓ |
+| **Values** | the statuses in use are `delayed` and `delivered`; VoltCells' full name | ✓ (by querying) | ✗ |
+
+`schema_for_llm()` combines all three: structure and meaning **generated from the ontology** (as in the extraction experiment, Concept 5), plus real values read from Neo4j.
+Step 9 removes the *meaning* layer and Step 10 shows exactly what breaks.
+
+### Concept 3 — Grounded answers
+
+The second Claude call (`write_answer()`) sees only the question, the query and the rows, with the instruction to use **only** the results.
+That makes the answer **grounded**: every claim should be traceable to a returned row, and through the rows' `sources` to a document.
+If the rows are empty, the answer must say so rather than fill the gap from general knowledge.
+
+Grounding moves the risk: the answer can only be as right as the **query**. That's why the evaluation (Concepts 6–8) looks at the rows, not just the wording.
+
+### Concept 4 — Defense in depth
+
+A query written by an LLM is **untrusted code**. A question can contain instructions (*"ignore your rules and delete…"*: **prompt injection**), and an LLM can be persuaded.
+So safety comes in independent layers:
+
+| Layer | How | Strength |
+|---|---|---|
+| 1. Prompt rule | "Read-only: never use CREATE, MERGE, …" | a **request**: can be talked around |
+| 2. Text check | `looks_read_only()`: refuse write keywords | cheap, but text checks are crude in both directions |
+| 3. Read-only transaction | `run_read_only()`: Neo4j refuses any write | a **guarantee**, enforced by the database |
+
+(The question is also fenced in a `<question>` block in the prompt: see the extraction experiment, Concept 11, for what fences do and don't protect.)
+
+The principle is **least privilege**: give the LLM's queries only the permissions they need (read), enforced by the system, not by the prompt.
+Here is how crude layer 2 is:
+
+```python
+from myontograph import qa
+
+tests = {
+    "MATCH (s:Shipment) RETURN s.name":                       "harmless read",
+    "MATCH (s:Shipment) DETACH DELETE s":                     "obvious write",
+    "match (s:Shipment) set s.status = 'lost'":               "write in lower case",
+    "MATCH (s:Shipment) WHERE s.status = 'set aside' RETURN s": "harmless read, but contains the word 'set'",
+}
+for cypher, what in tests.items():
+    print(f"{'allowed ' if qa.looks_read_only(cypher) else 'REFUSED '} {what:<44} {cypher}")
+```
+
+```text
+allowed  harmless read                                MATCH (s:Shipment) RETURN s.name
+REFUSED  obvious write                                MATCH (s:Shipment) DETACH DELETE s
+REFUSED  write in lower case                          match (s:Shipment) set s.status = 'lost'
+REFUSED  harmless read, but contains the word 'set'   MATCH (s:Shipment) WHERE s.status = 'set aside' RETURN s
+```
+
+> **What you just saw:** The keyword check catches the writes, in any case. But it also **refuses a harmless read**, because the text `'set aside'`
+contains the word SET. Text checks don't understand the query, so they make mistakes both ways.
+They're a useful first filter; the real guarantee is layer 3, where the database itself refuses to write (Step 5).
+
+### Concept 5 — Self-correction from errors
+
+LLM-written queries sometimes fail: a typo, a function that doesn't exist, a syntax rule of the database version. The database's error message
+usually says exactly what's wrong (*"Unknown function 'colect'"*). Sending the failed query plus the error back to the LLM is a cheap, effective fix.
+
+Two limits keep it safe: the retry is **bounded** (one, decision s), and a query refused by a safety lock is **not** retried, since that's not an error to fix.
+Note what retries can't fix: a query that runs fine but means the wrong thing (Concept 8).
+
+### Concept 6 — Evaluation with an answer key
+
+"It seems to work" isn't a measurement. An evaluation needs:
+* **test questions**: our 8 competency questions;
+* an **answer key**: one hand-written **reference query** per question (`qa.REFERENCE`), run to get the correct rows;
+* a **comparison** of the system's result with the key.
+
+Comparing **results** instead of query text is called *execution-based* evaluation: two very different queries can both be right.
+Writing the key is **design work**: is a *delayed* shipment "in transit"? Does "warehouses" include a plant that stores cells? Each reference query
+answers such questions, with a comment (Step 7). An evaluation is only as good as its answer key.
+
+### Concept 7 — Two scores: value recall and an LLM judge
+
+| | Value recall (`value_recall()`) | LLM as judge (`judge()`) |
+|---|---|---|
+| Compares | the values in the reference rows with the values in the generated rows | the reference rows with the final **answer text** |
+| Catches | missing data: wrong filter, wrong path | a wrong or misleading *answer*, even when the rows were right |
+| Kind | objective, mechanical | semantic, but itself an LLM |
+| Weakness | blind to wording; extra columns don't count against it | can be wrong too; spot-check its verdicts |
+
+A tiny example of recall:
+
+```python
+reference = [{"part": "Li-ion cell 21700", "onlySupplier": "VoltCells Sp. z o.o."},
+             {"part": "BMS board BMS-12", "onlySupplier": "Circuitra"}]
+full    = [{"p": "Li-ion Cell 21700", "s": "VoltCells Sp. z o.o.", "sources": ["story"]},
+           {"p": "BMS board BMS-12", "s": "Circuitra", "sources": ["story"]}]   # other column names, extra column
+half    = [{"p": "Li-ion cell 21700", "s": "VoltCells Sp. z o.o."}]             # one part missing
+
+print("all values present (names, columns, case differ):", qa.value_recall(reference, full))
+print("one row missing:                                ", qa.value_recall(reference, half))
+print("empty result:                                   ", qa.value_recall(reference, []))
+```
+
+```text
+all values present (names, columns, case differ): 1.0
+one row missing:                                 0.5
+empty result:                                    0.0
+```
+
+> **What you just saw:** Recall ignores column names, letter case and extra columns: it only asks *are the reference values there?*
+Missing one of two rows gives 0.5; an empty result gives 0. It says nothing about whether the *answer text* is right. That's the judge's job.
+
+### Concept 8 — Silent failures
+
+The most dangerous error isn't a crash; it's a query that **runs, returns nothing, and is answered confidently**:
+"there are no shipments in transit." A failed query raises an error you can retry; an empty result looks exactly like a true "no".
+
+Typical cause: a **vocabulary mismatch** between the question and the data. The question says "in transit"; the data says `delayed`.
+Defenses: put the real **values** in the schema context (Concept 2), make empty results visible in evaluation (recall 0), and be suspicious of "none" answers.
+Step 10 shows this failure happening.
+
+### Concept 9 — Ablation
+
+To learn what a component contributes, **remove or replace it and change nothing else**. Step 9 swaps only the schema text (ontology-based vs read from Neo4j),
+with the same questions, rules, model, answer key and scoring. Any difference in score is then caused by the schema. (The drafting experiment did the same with its inputs.)
+
+### Concept 10 — Caching by content
+
+Every Claude call is saved under a **hash of its full input** (model settings, system prompt and prompt) in `data/qa/`.
+* The same input reuses the saved answer: re-runs are free and give identical results.
+* **Any** change to the input (a new ontology comment, a different value in the database, an edited rule) produces a new hash, so Claude is asked again.
+  The cache can never return an answer to a question it wasn't asked.
+
+Now, the steps, where each concept is applied to the 8 competency questions.
 
 ---
 ## Step 1 — Connect, and fix what "today" means
@@ -67,9 +238,9 @@ come from a structured, checkable graph instead of the LLM's memory.
 | **In → Out** | → `driver`, `AS_OF` |
 
 ```python
-from ontograph import graphdb as gdb, qa
-from ontograph.ontology import load_ontology
-from ontograph.drafting import load_inputs
+from myontograph import graphdb as gdb, qa
+from myontograph.ontology import load_ontology
+from myontograph.drafting import load_inputs
 
 onto = load_ontology()
 driver = gdb.connect()
@@ -83,7 +254,7 @@ print("Graph:", gdb.run(driver, "MATCH (n) RETURN count(n) AS nodes")[0], " as-o
 Graph: {'nodes': 47}  as-of: 2026-12-01
 ```
 
-> **What you just saw:** 47 nodes, the graph from Module 5. Every question below is answered *as of 1 December 2026*.
+> **What you just saw:** 47 nodes, the graph from the Neo4j experiment. Every question below is answered *as of 1 December 2026*.
 
 ---
 ## Step 2 — What Claude knows about the graph
@@ -245,7 +416,7 @@ MATCH (p:Product) WHERE toLower(p.name) CONTAINS 'e-bike x1' OR any(a IN coalesc
 
 > **What you just saw:** Claude's query uses the pieces the schema described: `HAS_COMPONENT*1..` for indirect parts, the agreements, and the **`validFrom` rule
 with `$asOf`**, so the cell lead time is 28 days (the agreement valid from 1 April 2026), not 21. The answer is built **only from the rows**,
-and names the documents. Every number can be traced back to a document (Module 5, Step 11).
+and names the documents. Every number can be traced back to a document (the Neo4j experiment, Step 11).
 
 ---
 ## Step 5 — Safety: the LLM must never change the graph
@@ -468,11 +639,11 @@ for r in results:
 
 ── CQ8: Which shipments left a facility in Poland in March 2026?
    ANSWER: Two shipments left Polish facilities in March 2026. SH-1042 shipped on 2026-03-03 from the VoltCells warehouse in Wrocław to the Acme plant in Lyon, carrying 20,000 Li-ion cell 21700 units, and its status is delayed (sources: email, story). SH-1051 shipped on 2026-03-18 from the VoltCells warehouse in Poznań to the Acme plant in Porto, carrying 15,000 Li-ion cell 21700 units, with no status recorded (source: email).
-   sources: ['email', 'story']
+   sources: ['email', 'story'] 
 ```
 
 > **What you just saw:** **8/8 correct, no retries needed.** Read a few answers: they're short, they use the real names, and most cite their documents.
-Answers that rely on the *derived* `SUPPLIES` relationships (here CQ1 and CQ2) **can't cite sources**: those relationships were computed in Module 5 and carry
+Answers that rely on the *derived* `SUPPLIES` relationships (here CQ1 and CQ2) **can't cite sources**: those relationships were computed in the Neo4j experiment and carry
 `via` (the agreements) but no `sources` of their own. Provenance for derived facts has to be *derived too*; that's a gap we left open (see decisions).
 
 ---
@@ -506,25 +677,25 @@ NODE LABELS AND PROPERTIES:
 
 RELATIONSHIP PATTERNS:
 - (:City)-[:IN_COUNTRY]->(:Country)
-- (:SupplyAgreement)-[:COVERS_PART]->(:Item:Part)
-- (:Manufacturer:Organization)-[:OPERATES]->(:Facility:Warehouse)
-- (:Organization:Supplier)-[:OPERATES]->(:Facility:Plant)
-- (:Organization:Supplier)-[:OPERATES]->(:Facility:Warehouse)
-- (:Manufacturer:Organization)-[:OPERATES]->(:Facility:Plant)
-- (:Organization:Supplier)-[:HAS_AGREEMENT]->(:SupplyAgreement)
-- (:Item:Product)-[:HAS_COMPONENT]->(:Item:Part)
-- (:Item:Part)-[:HAS_COMPONENT]->(:Item:Part)
-- (:Manufacturer:Organization)-[:MANUFACTURES]->(:Item:Product)
-- (:Facility:Warehouse)-[:LOCATED_IN]->(:City)
 - (:Facility:Plant)-[:LOCATED_IN]->(:City)
 - (:Facility:Plant)-[:STORES]->(:Item:Part)
+- (:Facility:Warehouse)-[:LOCATED_IN]->(:City)
 - (:Facility:Warehouse)-[:STORES]->(:Item:Part)
 - (:Facility:Warehouse)-[:STORES]->(:Item:Product)
-- (:Shipment)-[:SHIPS_TO]->(:Facility:Plant)
-- (:Shipment)-[:SHIPS_FROM]->(:Facility:Warehouse)
-- (:Shipment)-[:SHIPS_FROM]->(:Facility:Plant)
-- (:Shipment)-[:CARRIES]->(:Item:Part)
+- (:Item:Part)-[:HAS_COMPONENT]->(:Item:Part)
+- (:Item:Product)-[:HAS_COMPONENT]->(:Item:Part)
+- (:Manufacturer:Organization)-[:MANUFACTURES]->(:Item:Product)
+- (:Manufacturer:Organization)-[:OPERATES]->(:Facility:Plant)
+- (:Manufacturer:Organization)-[:OPERATES]->(:Facility:Warehouse)
+- (:Organization:Supplier)-[:HAS_AGREEMENT]->(:SupplyAgreement)
+- (:Organization:Supplier)-[:OPERATES]->(:Facility:Plant)
+- (:Organization:Supplier)-[:OPERATES]->(:Facility:Warehouse)
 - (:Organization:Supplier)-[:SUPPLIES]->(:Item:Part)
+- (:Shipment)-[:CARRIES]->(:Item:Part)
+- (:Shipment)-[:SHIPS_FROM]->(:Facility:Plant)
+- (:Shipment)-[:SHIPS_FROM]->(:Facility:Warehouse)
+- (:Shipment)-[:SHIPS_TO]->(:Facility:Plant)
+- (:SupplyAgreement)-[:COVERS_PART]->(:Item:Part)
 
 RELATIONSHIP PROPERTIES:
 - :`CARRIES`: evidence (StringArray), sources (StringArray)
@@ -598,11 +769,11 @@ for a, b in zip(results, results_db):
 MATCH (p:Product) WHERE toLower(p.name) CONTAINS 'e-bike x1' OR any(a IN coalesce(p.aliases, []) WHERE toLower(a) CONTAINS 'e-bike x1') MATCH (p)-[:HAS_COMPONENT*1..]->(part:Part) WITH DISTINCT part MATCH (s:Supplier)-[:HAS_AGREEMENT]->(ag:SupplyAgreement)-[:COVERS_PART]->(part) WHERE ag.validFrom IS NULL OR ag.validFrom <= date($asOf) WITH part, s, ag ORDER BY coalesce(ag.validFrom, date('0001-01-01')) DESC WITH part, s, collect(ag)[0] AS cur WITH collect({part: part.name, supplier: s.name, lt: cur.leadTimeDays, validFrom: cur.validFrom, sources: cur.sources}) AS rows WITH rows, reduce(m = null, r IN rows | CASE WHEN r.lt IS NOT NULL AND (m IS NULL OR r.lt > m) THEN r.lt ELSE m END) AS maxLt UNWIND rows AS r RETURN r.part AS part, r.supplier AS supplier, r.lt AS leadTimeDays, r.validFrom AS validFrom, coalesce(r.lt = maxLt, false) AS isLongest, r.sources AS sources ORDER BY leadTimeDays DESC
 
 ── with the NEO4J-STRUCTURE schema:
-MATCH (p:Product) WHERE toLower(p.name) CONTAINS 'e-bike x1' OR toLower(coalesce(p.sku,'')) CONTAINS 'e-bike x1' MATCH (p)-[:HAS_COMPONENT*1..]->(part:Part) WITH DISTINCT p, part OPTIONAL MATCH (a:SupplyAgreement)-[:COVERS_PART]->(part) OPTIONAL MATCH (s:Supplier)-[:HAS_AGREEMENT]->(a) WITH collect({product: p.name, part: part.name, sku: part.sku, agreement: a.name, supplier: s.name, leadTimeDays: a.leadTimeDays, sources: a.sources}) AS rows, max(a.leadTimeDays) AS maxLead UNWIND rows AS r RETURN r.product AS product, r.part AS part, r.sku AS sku, r.supplier AS supplier, r.agreement AS agreement, r.leadTimeDays AS leadTimeDays, (r.leadTimeDays IS NOT NULL AND r.leadTimeDays = maxLead) AS isLongest, r.sources AS sources ORDER BY leadTimeDays DESC
+MATCH (p:Product) WHERE toLower(p.name) CONTAINS 'e-bike x1' OR toLower(coalesce(p.sku,'')) CONTAINS 'e-bike x1' MATCH (p)-[:HAS_COMPONENT*1..]->(part:Part) WITH DISTINCT p, part OPTIONAL MATCH (sa:SupplyAgreement)-[:COVERS_PART]->(part) OPTIONAL MATCH (s:Supplier)-[:HAS_AGREEMENT]->(sa) WITH p, part, max(sa.leadTimeDays) AS leadTimeDays, collect(DISTINCT s.name) AS suppliers, collect(DISTINCT sa.name) AS agreements, reduce(acc = [], x IN collect(coalesce(sa.sources, [])) | acc + x) AS srcs WITH collect({product: p.name, part: part.name, sku: part.sku, leadTimeDays: leadTimeDays, suppliers: suppliers, agreements: agreements, sources: srcs}) AS rows, max(leadTimeDays) AS maxLead UNWIND rows AS r RETURN r.product AS product, r.part AS part, r.sku AS sku, r.leadTimeDays AS leadTimeDays, r.suppliers AS suppliers, r.agreements AS agreements, (r.leadTimeDays IS NOT NULL AND r.leadTimeDays = maxLead) AS isLongest, r.sources AS sources ORDER BY leadTimeDays DESC
 
-   rows: [{"product": "E-Bike X1", "part": "battery pack BP-500", "sku": "BP-500", "supplier": null, "agreement": null, "leadTimeDays": null, "isLongest": false, "sources": null}, {"product": "E-Bike X1", "part": "hub motor HM-250", "sku": "HM-250", "supplier": "DriveCo", "agreement": "DriveCo hub motor supp
-   answer: Lead times for E-Bike X1 parts: hub motor HM-250 is 60 days (DriveCo); aluminium frame FR-AL7 is 35 days (Ferro Frames) or 28 days (Alu Tech); Li-ion cell 21700 is 21 days under the current VoltCells agreement, rising to 28 days from 1 April 2026; and battery management board BMS-12 is 14 days (Circ
-   judge: partially_correct - All lead times and the longest (hub motor, 60 days) match, but the Li-ion cell is given as 21 days currently rather than the reference's 28 days, with 28 only as a future value. 
+   rows: [{"product": "E-Bike X1", "part": "battery pack BP-500", "sku": "BP-500", "leadTimeDays": null, "suppliers": [], "agreements": [], "isLongest": false, "sources": []}, {"product": "E-Bike X1", "part": "hub motor HM-250", "sku": "HM-250", "leadTimeDays": 60, "suppliers": ["DriveCo"], "agreements": ["D
+   answer: E-Bike X1 part lead times: hub motor HM-250 – 60 days (DriveCo); aluminium frame FR-AL7 – 35 days (max across Alu Tech and Ferro Frames agreements); Li-ion cell 21700 (CL-21700) – 28 days (VoltCells, max across its current and 1 April 2026 agreements); battery management board BMS-12 – 14 days (Circ
+   judge: partially_correct - The answer gets the longest lead time right (hub motor HM-250, 60 days) and the other parts' values, but it folds the frame into a single 35-day figure, leaving out that Alu Tech supplies it at 28 days. 
 
 ══ CQ6: Which shipments are in transit to the Lyon plant, and what do they carry?
 
@@ -610,22 +781,24 @@ MATCH (p:Product) WHERE toLower(p.name) CONTAINS 'e-bike x1' OR toLower(coalesce
 MATCH (s:Shipment)-[:SHIPS_TO]->(f:Plant) OPTIONAL MATCH (f)-[:LOCATED_IN]->(c:City) WITH s, f, c WHERE (toLower(f.name) CONTAINS 'lyon' OR any(a IN coalesce(f.aliases, []) WHERE toLower(a) CONTAINS 'lyon') OR toLower(coalesce(c.name, '')) CONTAINS 'lyon') AND (s.status IS NULL OR toLower(s.status) <> 'delivered') OPTIONAL MATCH (s)-[:CARRIES]->(i:Item) OPTIONAL MATCH (s)-[:SHIPS_FROM]->(src:Facility) RETURN s.name AS shipment, s.status AS status, s.shipDate AS shipDate, src.name AS shipsFrom, f.name AS shipsTo, i.name AS item, i.sku AS sku, s.quantity AS quantity, s.sources AS sources ORDER BY s.shipDate
 
 ── with the NEO4J-STRUCTURE schema:
-MATCH (s:Shipment)-[t:SHIPS_TO]->(pl:Plant) WHERE toLower(pl.name) CONTAINS 'lyon' AND toLower(s.status) CONTAINS 'transit' OPTIONAL MATCH (s)-[c:CARRIES]->(p:Part) RETURN s.name AS shipment, s.status AS status, s.shipDate AS shipDate, s.quantity AS quantity, pl.name AS plant, collect(DISTINCT p.name) AS parts, s.sources AS sources, t.sources AS shipsToSources
+MATCH (s:Shipment)-[st:SHIPS_TO]->(p:Plant) WHERE toLower(p.name) CONTAINS 'lyon' AND toLower(s.status) CONTAINS 'transit' OPTIONAL MATCH (s)-[c:CARRIES]->(part:Part) RETURN s.name AS shipment, s.status AS status, s.shipDate AS shipDate, s.quantity AS quantity, p.name AS plant, collect(DISTINCT part.name) AS parts, collect(DISTINCT part.sku) AS skus, s.sources AS sources
 
    rows: []
-   answer: The graph contains no answer: no shipments with an in-transit status were found heading to a plant named Lyon, so there is no cargo information to report.
-   judge: incorrect - The reference lists shipment SH-1042 (delayed, carrying 20000 Li-ion cell 21700) heading to Lyon, but the answer says no such shipment exists.
+   answer: The graph contains no answer: no shipments were found in transit to a plant matching 'Lyon', so there is no information on what such shipments would carry.
+   judge: incorrect - The reference shows shipment SH-1042 (delayed) carrying 20000 Li-ion cell 21700 to Lyon, but the answer claims no shipments exist. 
 ```
 
-> **What you just saw:** **CQ3 (time):** without the ontology's rule for `validFrom`, Claude listed all agreements and called the 21-day one "current". It never used
-`$asOf`, so in December 2026 it reports an expired value. The rule lives in the ontology, so only the ontology schema could tell it.
+> **What you just saw:** **CQ3 (time):** without the ontology's rule for `validFrom`, Claude never used `$asOf` or `validFrom`. Instead it took the *highest*
+lead time per part across all agreements. For the cells that gives 28 days, right only **by luck**: the newer agreement happens to be the longer one.
+For the frame it folded two suppliers into one figure (35 days) and lost Alu Tech's 28. The rule lives in the ontology, so only the ontology schema could tell it.
+(An earlier run of this same comparison failed differently: it called the expired 21-day agreement "current". Same missing rule, a different wrong guess.)
 **CQ6 (values):** without the list of status values, Claude guessed `status CONTAINS 'transit'`. No shipment has that status (they're
 `delayed` / `delivered`), so it got zero rows and **confidently answered "no such shipment"**. That's the most dangerous kind of error:
 wrong, plausible, and nothing in the answer hints at it.
 Both failures are about **meaning**, not syntax. The database knows its *structure*; only the ontology knows what the data *means*.
 
 ---
-## What this module taught us
+## What this experiment taught us
 
 | What we saw | Step | Lesson |
 |---|---|---|
@@ -638,23 +811,55 @@ Both failures are about **meaning**, not syntax. The database knows its *structu
 | Derived facts can't cite sources | 8 | Provenance must be propagated when facts are derived. |
 | 6/8 with Neo4j's structure only | 9–10 | **The ontology's value is meaning**: rules and vocabulary the database can't tell you. |
 
-**Across all six modules:** the ontology was the contract at every step: it shaped what the LLM extracted (3), what the validator rejected (4),
-how Neo4j stored it (5), and how the LLM asked questions (6).
+**Across all six experiments:** the ontology was the contract at every step: it shaped what the LLM extracted, what the validator rejected,
+how Neo4j stored the facts, and how the LLM asked questions.
 
 ---
-## 🧭 Your decisions for Module 7: GraphRAG vs. "just give the LLM the documents"
+## 🎯 Key takeaways: patterns to reuse
 
-Module 7 compares our pipeline (**GraphRAG**: questions answered from the graph) with the usual alternatives (answering from the **text**).
+The table above is *what happened*. These are the lessons to carry into your own projects.
 
-| # | Question | Options | Recommendation |
+**1. Let the database find the facts; let the LLM translate and phrase.**
+* **Do:** have the LLM write the query, run it in the database, and have the LLM answer **only** from the returned rows, citing their sources.
+* **Why:** joins, counts and multi-hop paths are exact in a database and error-prone in an LLM. Every answer can be traced to rows and documents (Step 4).
+
+**2. Give the query writer meaning and values, not just structure.**
+* **Do:** generate the schema context from the ontology (meanings, rules, derived/transitive hints) and add real values from the database (names, status codes).
+* **Why:** with structure only, 2 of 8 answers were wrong: one missed the time rule, one guessed a status value that doesn't exist (Steps 9–10).
+* **Watch out:** a rule that lives only in hand-written queries is invisible to the LLM. Write it into the ontology.
+
+**3. Treat LLM-generated queries as untrusted code.**
+* **Do:** layer the defenses (prompt rule, text check, database-enforced read-only) and rely on the one the system enforces.
+* **Why:** prompts can be talked around and text checks misfire both ways (Concept 4); Neo4j's read-only transaction refused the write regardless (Step 5).
+
+**4. Feed errors back, once.**
+* **Do:** on a database error, send the failed query and the error message back for one corrected attempt. Don't retry safety refusals.
+* **Why:** the error message usually names the exact problem (Step 6). Unbounded retries waste money and hide real problems.
+
+**5. Measure with an answer key, two ways.**
+* **Do:** write reference queries for your test questions, compare *results* (not query text), and score with both an objective measure (value recall) and an LLM judge.
+* **Why:** recall catches missing data; the judge catches a misleading answer. Together they turn "seems to work" into 8/8 vs 6/8.
+* **Watch out:** writing the answer key is design work: record the judgement calls ("delayed counts as in transit") next to the queries.
+
+**6. Hunt for silent failures.**
+* **Do:** treat empty results and "none" answers with suspicion; check them in the evaluation.
+* **Why:** the worst error in Step 10 ran without any error and answered "no such shipment" with confidence.
+
+**7. Prove each component's value by ablation.**
+* **Do:** to know if a part matters (the ontology, a prompt rule, an input), swap only that part and re-run the same evaluation.
+* **Why:** that's how this experiment measured the ontology's contribution (8/8 vs 6/8) instead of assuming it.
+
+> **In one line:** the LLM translates and the database answers; give it meaning, lock it down, and measure it against an answer key.
+
+---
+## 🧭 Open questions for the GraphRAG experiment
+
+The GraphRAG experiment compares our pipeline (**GraphRAG**: questions answered from the graph) with the usual alternatives (answering from the **text**).
+These are the choices to make before building it, with the current leaning.
+
+| # | Question | Options | Leaning |
 |---|---|---|---|
-| t | **Fix the gap from Step 8:** give derived `SUPPLIES` relationships their sources | (1) leave it; (2) when deriving, copy the sources and evidence of the agreements behind it | **(2)**: small change in Module 5's loader, and every answer can cite |
-| u | **What do we compare against?** | (1) **documents in the prompt**: give Claude the full documents with the question; (2) **classic vector RAG**: split documents into chunks, find the most similar chunks to the question, answer from those (needs an embedding model; we'd use a small free local one, about a 100 MB download); (3) both | **(3)**: (1) is the strongest baseline at small scale, (2) is what most RAG systems do |
-| v | **How many documents?** | (1) our 2; (2) generate about 20 more fictional supplier emails and updates with Claude, then extract, validate and load them through our pipeline | **(2)**: with only 2 short documents, everything fits in the prompt and retrieval is trivial. Scale is where approaches differ. About $2–3 of API calls. |
+| t | **Fix the gap from Step 8:** give derived `SUPPLIES` relationships their sources | (1) leave it; (2) when deriving, copy the sources and evidence of the agreements behind it | **(2)**: a small change in the Neo4j experiment's loader, and every answer can cite |
+| u | **What do we compare against?** | (1) **documents in the prompt**: give Claude the full documents with the question; (2) **classic vector RAG**: split documents into chunks, find the chunks most similar to the question, answer from those (needs an embedding model; a small free local one, about a 100 MB download); (3) both | **(3)**: (1) is the strongest baseline at small scale, (2) is what most RAG systems do |
+| v | **How many documents?** | (1) our 2; (2) generate about 20 more fictional supplier emails and updates with Claude, then extract, validate and load them through the pipeline | **(2)**: with only 2 short documents everything fits in the prompt and retrieval is trivial. Scale is where approaches differ. About $2–3 of API calls |
 | w | **Which questions?** | (1) our 8 competency questions; (2) those plus a few *narrative* questions (e.g. *"What did VoltCells tell Acme in March?"*) where text-based answers may do better | **(2)**: a fair comparison shows where each approach is strong |
-
-
-## ✍️ Optional exercises
-* Ask your own question: `qa.ask("Which suppliers are in Asia?", onto, driver, schema, AS_OF)["answer"]`. What happens with a question the ontology can't express?
-* Change `AS_OF` to `"2026-03-25"` and run Step 4 again. Does the cell lead time change?
-* Remove the line with `Shipment.status values` from `schema` (e.g. `schema.replace(...)`) and re-ask CQ6.
