@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The ontology: our contract — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/ai/" aria-current="page">AI</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/ai/">AI</a></p>
+    <h1>The ontology: our contract</h1>
+    <p class="article-meta">
+      
+      
+      <time datetime="2026">December 15, 2026</time>
+    </p>
+    <p class="page-lead">We look closely at a small, hand-built OWL ontology for a supply chain: what&#39;s in it, what an OWL reasoner can *infer* from it, and how it will later map onto a Neo4j graph.</p>
+  </header>
+  <div class="prose">
+    <blockquote>
+<p>💻 <strong>Code for this experiment:</strong> <a href="https://github.com/nuneskris/learnLLMOntoGraph/blob/main/notebooks/01_ontology_basics.ipynb">the notebook</a> · <a href="https://github.com/nuneskris/learnLLMOntoGraph/blob/main/src/myontograph/ontology.py"><code>ontology.py</code></a> · <a href="https://github.com/nuneskris/learnLLMOntoGraph/tree/main/src/myontograph">all helper code</a> · <a href="https://github.com/nuneskris/learnLLMOntoGraph">the full project on GitHub</a></p>
+</blockquote>
+<h3>In one sentence</h3>
+<p>We look closely at a small, hand-built OWL ontology for a supply chain: what’s in it, what an OWL reasoner can <em>infer</em> from it,
+and how it will later map onto a Neo4j graph.</p>
+<h3>Who does what (icons used in every step)</h3>
+<table>
+<thead>
+<tr>
+<th>Icon</th>
+<th>Actor</th>
+<th>Role in this notebook</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>🧑</td>
+<td><strong>You</strong> (the human)</td>
+<td>Wrote the ontology and example files; makes the design decisions</td>
+</tr>
+<tr>
+<td>🐍</td>
+<td><strong>Python code</strong> (<code>rdflib</code> + our code in <code>src/myontograph/</code>)</td>
+<td>Reads the files, queries and prints them</td>
+</tr>
+<tr>
+<td>📚</td>
+<td><strong>OWL reasoner</strong> (<code>owlrl</code>)</td>
+<td>Derives new facts from the rules in the ontology</td>
+</tr>
+</tbody>
+</table>
+<p>No LLM in this experiment. No API key or Docker needed.</p>
+<blockquote>
+<p>📌 <strong>Ontology version:</strong> this notebook teaches <strong>v0.1</strong>, the starting point (<code>ontology/versions/v0.1/</code>). The ontology has since evolved (see <code>ontology/CHANGELOG.md</code>); from the extraction experiment on, the notebooks use the current <code>ontology/supply_chain.ttl</code>.</p>
+</blockquote>
+<h3>Words you’ll meet</h3>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Triple</strong></td>
+<td>The basic unit of RDF/OWL: <em>subject – predicate – object</em>, e.g. <code>VoltCells – supplies – Cell</code>. An ontology file is just a set of triples.</td>
+</tr>
+<tr>
+<td><strong>Class</strong></td>
+<td>A type of thing, e.g. <code>Supplier</code>. Becomes a node <em>label</em> in Neo4j.</td>
+</tr>
+<tr>
+<td><strong>Subclass</strong></td>
+<td>A more specific type: every <code>Supplier</code> is also an <code>Organization</code>.</td>
+</tr>
+<tr>
+<td><strong>Object property</strong></td>
+<td>A relationship between two things, e.g. <code>supplies</code>. Becomes a <em>relationship type</em> in Neo4j.</td>
+</tr>
+<tr>
+<td><strong>Datatype property</strong></td>
+<td>An attribute with a value, e.g. <code>leadTimeDays = 21</code>. Becomes a node <em>property</em> in Neo4j.</td>
+</tr>
+<tr>
+<td><strong>Domain / range</strong></td>
+<td>Which class a relationship starts from / points to: <code>supplies</code> goes from <code>Supplier</code> to <code>Part</code>.</td>
+</tr>
+<tr>
+<td><strong>Turtle (.ttl)</strong></td>
+<td>A text format for writing triples.</td>
+</tr>
+<tr>
+<td><strong>SPARQL</strong></td>
+<td>The query language for triples (like SQL, for RDF).</td>
+</tr>
+<tr>
+<td><strong>Reasoner</strong></td>
+<td>A program that applies the ontology’s rules to derive facts nobody wrote down.</td>
+</tr>
+<tr>
+<td><strong>Individual</strong></td>
+<td>A concrete thing (VoltCells, the Lyon plant), as opposed to a class (Supplier, Plant).</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2>Step 1 — Peek at the raw ontology file</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Print two short extracts of <code>ontology/versions/v0.1/supply_chain.ttl</code>, the file that <em>is</em> our ontology.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🧑 You (via me) wrote this file by hand. 🐍 Python only prints it.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Before using tools, see what an ontology physically is: a plain text file of triples.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td><code>supply_chain.ttl</code> → two text extracts</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph.ontology import V01_DIR   # this notebook uses ontology version 0.1 (see ontology/CHANGELOG.md)
+
+text = (V01_DIR / &quot;supply_chain.ttl&quot;).read_text(encoding=&quot;utf-8&quot;)
+for start in (&quot;sc:Supplier a owl:Class&quot;, &quot;sc:hasComponent a owl:ObjectProperty&quot;):
+    i = text.index(start)
+    print(text[i:text.index(&quot;\n\n&quot;, i)], &quot;\n&quot;)
+</code></pre>
+<pre><code class="language-text">sc:Supplier a owl:Class ;
+    rdfs:subClassOf sc:Organization ;
+    rdfs:label &quot;Supplier&quot; ;
+    rdfs:comment &quot;An organization that supplies parts.&quot; . 
+
+sc:hasComponent a owl:ObjectProperty , owl:TransitiveProperty ;
+    rdfs:label &quot;has component&quot; ;
+    rdfs:domain sc:Item ;
+    rdfs:range  sc:Part ;
+    rdfs:comment &quot;Bill of materials. Transitive: if A has B and B has C, then A has C.&quot; . 
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> How to read Turtle:
+<code>sc:Supplier a owl:Class</code> means <em>“Supplier is a class”</em> (<code>a</code> is short for <em>is of type</em>).
+<code>;</code> means <em>“same subject, next statement”</em>, so <code>rdfs:subClassOf sc:Organization</code> says <em>“Supplier is a subclass of Organization”</em>.
+<code>.</code> ends the subject.
+The second block says <code>hasComponent</code> is a relationship from <code>Item</code> to <code>Part</code>, and it’s <strong>transitive</strong> (explained in Step 8).</p>
+</blockquote>
+<hr>
+<h2>Step 2 — Load the ontology into Python</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Parse the file into an in-memory set of triples, then organize them into Python objects (classes, properties).</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 <code>rdflib</code> parses the file; our <code>load_ontology()</code> (in <code>src/myontograph/ontology.py</code>) organizes it.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Every later experiment (LLM prompts, validation, Neo4j mapping) reads the ontology through this one function, so the <code>.ttl</code> file stays the single source of truth.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td><code>supply_chain.ttl</code> → <code>onto</code> object</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph.ontology import load_ontology
+
+onto = load_ontology(V01_DIR / &quot;supply_chain.ttl&quot;)
+print(f&quot;{len(onto.graph)} triples in the file&quot;)
+print(f&quot;{len(onto.classes)} classes, {len(onto.object_properties)} relationships (object properties), &quot;
+      f&quot;{len(onto.datatype_properties)} attributes (datatype properties)&quot;)
+</code></pre>
+<pre><code class="language-text">152 triples in the file
+12 classes, 12 relationships (object properties), 7 attributes (datatype properties)
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> The whole ontology is about 150 triples. <code>onto</code> is our Python view of it: <code>onto.classes</code>, <code>onto.properties</code>, and the raw triples
+in <code>onto.graph</code>. We’ll use all three.</p>
+</blockquote>
+<hr>
+<h2>Step 2b — The concepts <code>load_ontology()</code> reads</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Go through the RDF/OWL ideas that <code>load_ontology()</code> looks for in the file, one at a time, and see each one in the triples.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python (<code>rdflib</code>) shows the triples; the explanations are the point.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td><code>load_ontology()</code> is really a short list of questions asked of the triples (“which things are classes?”, “what is this property’s range?”). Each question is an RDF/OWL concept. Know the concepts and you know what the ontology can and can’t express.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td><code>onto.graph</code> → the concepts, seen in the triples</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Concept</th>
+<th>In one line</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Triples</td>
+<td>Everything, the schema included, is <em>subject – predicate – object</em>.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>IRIs and namespaces</td>
+<td>Every name is a globally unique web-style identifier.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Classes and subclasses</td>
+<td>A class is a <strong>set</strong> of things; a subclass is a subset.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Blank nodes</td>
+<td>Nodes without a name, used to build structure (lists, groups).</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Object vs datatype properties</td>
+<td>Links between things vs values attached to a thing.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Domain and range</td>
+<td>What a property connects: they <em>describe</em>, they don’t <em>restrict</em>.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Property characteristics</td>
+<td>Extra logical rules on a property: transitive, functional, …</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Inverse properties</td>
+<td>One link, two names, one per direction.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Property chains</td>
+<td>A path of two links implies a direct link.</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Asserted vs inferred</td>
+<td>What’s written vs what follows from it.</td>
+</tr>
+</tbody>
+</table>
+<h3>Concept 1 — Everything is a triple, the schema too</h3>
+<p>An RDF graph is just a set of statements <em>subject – predicate – object</em>. There is no separate “schema language” next to the data:
+“<code>Supplier</code> is a class” is a triple, exactly like “<code>VoltCells</code> is a supplier” is a triple. The only difference is the vocabulary used
+(<code>owl:Class</code>, <code>rdfs:subClassOf</code>, … are terms defined by the W3C standards).</p>
+<p>So <em>loading an ontology</em> means <em>reading certain triples and recognizing their meaning</em>. Here is everything the file says about <code>Supplier</code>:</p>
+<pre><code class="language-python">from rdflib import OWL, RDF, RDFS, BNode, Literal, URIRef
+
+g = onto.graph
+nm = g.namespace_manager
+supplier = onto.classes[&quot;Supplier&quot;].iri
+for p, o in sorted(g.predicate_objects(supplier)):
+    print(f&quot;sc:Supplier  {p.n3(nm):&lt;18} {o.n3(nm)}&quot;)
+</code></pre>
+<pre><code class="language-text">sc:Supplier  rdf:type           owl:Class
+sc:Supplier  rdfs:comment       &quot;An organization that supplies parts.&quot;
+sc:Supplier  rdfs:label         &quot;Supplier&quot;
+sc:Supplier  rdfs:subClassOf    sc:Organization
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Four statements make up “the class <code>Supplier</code>”: it <em>is a</em> class (<code>rdf:type owl:Class</code>), it’s a subset of <code>Organization</code>,
+and it has a human-readable label and comment. The labels and comments are not decoration: in the extraction experiment they’re what the LLM reads to understand each term.</p>
+</blockquote>
+<h3>Concept 2 — IRIs and namespaces</h3>
+<p>Names in RDF are <strong>IRIs</strong> (web-address-like identifiers), e.g. <code>http://example.org/supplychain#Supplier</code>. Two consequences:</p>
+<ul>
+<li><strong>Same IRI = same thing, everywhere.</strong> If two files both mention <code>sc:Supplier</code>, they talk about the same class. That’s what lets RDF merge data from many sources without a join step.</li>
+<li><strong>Different IRI = possibly different things.</strong> <code>sc:Supplier</code> and <code>other:Supplier</code> are unrelated unless someone says otherwise.</li>
+</ul>
+<p>A <strong>namespace</strong> is the shared beginning of a group of IRIs; a <strong>prefix</strong> (<code>sc:</code>, <code>owl:</code>, <code>xsd:</code>) is a short alias for it.
+The part after the namespace is the <strong>local name</strong> (<code>Supplier</code>). We use local names as Python keys and, later, as Neo4j labels, which are not global.
+That’s safe here because all our terms live in one namespace.</p>
+<pre><code class="language-python">for prefix in (&quot;sc&quot;, &quot;owl&quot;, &quot;rdfs&quot;, &quot;xsd&quot;):
+    print(f&quot;{prefix + ':':&lt;6} = {dict(nm.namespaces())[prefix]}&quot;)
+print()
+print(&quot;full IRI:  &quot;, supplier)
+print(&quot;prefixed:  &quot;, supplier.n3(nm))
+print(&quot;local name:&quot;, onto.classes[&quot;Supplier&quot;].name)
+</code></pre>
+<pre><code class="language-text">sc:    = http://example.org/supplychain#
+owl:   = http://www.w3.org/2002/07/owl#
+rdfs:  = http://www.w3.org/2000/01/rdf-schema#
+xsd:   = http://www.w3.org/2001/XMLSchema#
+
+full IRI:   http://example.org/supplychain#Supplier
+prefixed:   sc:Supplier
+local name: Supplier
+</code></pre>
+<h3>Concept 3 — Classes are sets; subclass means subset</h3>
+<p>In OWL a class is a <strong>set of individuals</strong>. <code>Supplier rdfs:subClassOf Organization</code> means <em>every member of Supplier is also a member of Organization</em>.
+Not “inherits fields from”, as in object-oriented code: it’s purely about membership.</p>
+<p>Things that follow from “subset”:</p>
+<ul>
+<li>It <strong>stacks</strong>: if <code>A ⊆ B</code> and <code>B ⊆ C</code>, then <code>A ⊆ C</code>. That’s why we need <em>all ancestors</em>, not just the direct parent, when we pick Neo4j labels (<code>onto.ancestors()</code>, Step 9).</li>
+<li>An individual can belong to <strong>many classes</strong> at once, and nothing stops two classes from overlapping… unless you say so.
+That’s what the <code>owl:AllDisjointClasses</code> statement does: no individual may be in two of the top-level groups. (An empty overlap has to be <em>stated</em>: see Concept 10.)</li>
+</ul>
+<pre><code class="language-python">print(&quot;Subset statements (rdfs:subClassOf):&quot;)
+for child, parent in sorted(g.subject_objects(RDFS.subClassOf)):
+    print(f&quot;   {child.n3(nm):&lt;18} ⊆ {parent.n3(nm)}&quot;)
+
+from rdflib.collection import Collection
+group = next(g.subjects(RDF.type, OWL.AllDisjointClasses))
+members = Collection(g, g.value(group, OWL.members))
+print(&quot;\nDisjoint (no overlap allowed):&quot;, &quot;, &quot;.join(m.n3(nm) for m in members))
+</code></pre>
+<pre><code class="language-text">Subset statements (rdfs:subClassOf):
+   sc:Manufacturer    ⊆ sc:Organization
+   sc:Part            ⊆ sc:Item
+   sc:Plant           ⊆ sc:Facility
+   sc:Product         ⊆ sc:Item
+   sc:Supplier        ⊆ sc:Organization
+   sc:Warehouse       ⊆ sc:Facility
+
+Disjoint (no overlap allowed): sc:Organization, sc:Item, sc:Facility, sc:Location, sc:Shipment, sc:SupplyAgreement
+</code></pre>
+<h3>Concept 4 — Blank nodes</h3>
+<p>Not every node needs a name. A <strong>blank node</strong> (written <code>[]</code> or <code>_:x</code>) is a node that exists only to hold structure.
+Our file uses them for two things:</p>
+<ul>
+<li>the <strong>disjointness group</strong> above (<code>[] a owl:AllDisjointClasses</code>): the group itself needs no name;</li>
+<li><strong>RDF lists</strong>, like the list of disjoint members or the property chain (Concept 9). A list is stored as a linked list of blank nodes, each with <code>rdf:first</code> (the item) and <code>rdf:rest</code> (the rest of the list).</li>
+</ul>
+<p>Because blank nodes have no global name, they can’t be referred to from another file and can’t become a Neo4j label. That’s why the loader keeps only <em>named</em> classes (<code>URIRef</code>) and skips blank nodes.</p>
+<pre><code class="language-python">blanks = {s for s in g.subjects() if isinstance(s, BNode)}
+in_lists = [b for b in blanks if (b, RDF.first, None) in g]
+print(f&quot;{len(blanks)} blank nodes: {len(in_lists)} are list cells (rdf:first/rdf:rest), &quot;
+      f&quot;{len(blanks) - len(in_lists)} is the disjointness group&quot;)
+</code></pre>
+<pre><code class="language-text">9 blank nodes: 8 are list cells (rdf:first/rdf:rest), 1 is the disjointness group
+</code></pre>
+<h3>Concept 5 — Object properties vs datatype properties</h3>
+<p>OWL splits properties in two, by what sits at the object end of the triple:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Object property</th>
+<th>Datatype property</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Connects</td>
+<td>a thing → another <strong>thing</strong> (an IRI)</td>
+<td>a thing → a <strong>value</strong> (a literal: text, number, date)</td>
+</tr>
+<tr>
+<td>Example fact</td>
+<td><code>ex:Acme sc:operates ex:AcmePlant</code></td>
+<td><code>ex:AgreementVC1 sc:leadTimeDays 21</code></td>
+</tr>
+<tr>
+<td>Range is</td>
+<td>a class (<code>Facility</code>)</td>
+<td>a datatype (<code>xsd:integer</code>)</td>
+</tr>
+<tr>
+<td>In Neo4j</td>
+<td>a relationship</td>
+<td>a node property</td>
+</tr>
+</tbody>
+</table>
+<p>The split matters because only <em>things</em> can have further facts about them. A value can’t: <code>21</code> can’t have a supplier.
+That’s why the lead time, which belongs to a supplier–part <em>pair</em>, needed its own thing, <code>SupplyAgreement</code>, rather than being a property on an edge (your decision 1).</p>
+<pre><code class="language-python">from rdflib import Graph
+facts = Graph().parse(V01_DIR / &quot;examples.ttl&quot;)
+for s, p, o in sorted(facts.triples((None, None, None))):
+    if str(s).endswith((&quot;AgreementVC1&quot;, &quot;Lyon&quot;)) and p != RDF.type:
+        kind = &quot;value (Literal)  -&gt; datatype property&quot; if isinstance(o, Literal) else &quot;thing (IRI)      -&gt; object property&quot;
+        print(f&quot;{s.n3(facts.namespace_manager):&lt;16} {p.n3(facts.namespace_manager):&lt;17} {o.n3(facts.namespace_manager):&lt;22} {kind}&quot;)
+</code></pre>
+<pre><code class="language-text">ex:AgreementVC1  sc:coversPart     ex:Cell                thing (IRI)      -&gt; object property
+ex:AgreementVC1  sc:leadTimeDays   &quot;21&quot;^^xsd:integer      value (Literal)  -&gt; datatype property
+ex:Lyon          sc:country        &quot;France&quot;               value (Literal)  -&gt; datatype property
+ex:Lyon          sc:name           &quot;Lyon&quot;                 value (Literal)  -&gt; datatype property
+</code></pre>
+<h3>Concept 6 — Domain and range</h3>
+<p><code>rdfs:domain</code> says what kind of thing is at the <strong>start</strong> of a property; <code>rdfs:range</code> what kind is at the <strong>end</strong>:
+<code>shipsFrom</code> has domain <code>Shipment</code> and range <code>Facility</code>.</p>
+<p>Two things to understand early:</p>
+<ul>
+<li><strong>They are optional.</strong> <code>name</code> has no domain: any thing may have a name. The loader then reports <code>None</code>, meaning “anything”.</li>
+<li><strong>They describe, they don’t restrict.</strong> OWL reads <code>X shipsFrom Y</code> as <em>“therefore X is a Shipment and Y is a Facility”</em>, not as <em>“reject this if X isn’t a Shipment”</em>.
+You’ll see this bite in Step 8 (the plant that becomes a warehouse). Checking, rather than concluding, is a separate job: the validation experiment.</li>
+</ul>
+<h3>Concept 7 — Property characteristics</h3>
+<p>A property can carry extra logical rules, each stated as one more <code>rdf:type</code> triple on the property (Step 5 showed the triple for <code>hasComponent</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Characteristic</th>
+<th>Rule</th>
+<th>Supply-chain reading</th>
+<th>Used here on</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Transitive</strong></td>
+<td>A→B and B→C ⇒ A→C</td>
+<td>a component of a component is a component</td>
+<td><code>hasComponent</code></td>
+</tr>
+<tr>
+<td><strong>Functional</strong></td>
+<td>at most one value per subject</td>
+<td>a facility is in <strong>one</strong> location; a shipment leaves from <strong>one</strong> facility</td>
+<td><code>locatedIn</code>, <code>shipsFrom</code>, <code>shipsTo</code>, <code>coversPart</code>, <code>sku</code></td>
+</tr>
+<tr>
+<td><strong>Symmetric</strong></td>
+<td>A→B ⇒ B→A</td>
+<td>(e.g. “partners with”)</td>
+<td>not used</td>
+</tr>
+<tr>
+<td><strong>Inverse functional</strong></td>
+<td>at most one subject per value</td>
+<td>a SKU identifies one item</td>
+<td>not used</td>
+</tr>
+</tbody>
+</table>
+<p>Note how <em>functional</em> is again an inference rule in OWL: if a facility had two locations, OWL would conclude they’re the <strong>same</strong> location,
+not report an error. Neo4j knows none of these rules, so each one becomes a decision in the Neo4j experiment (Step 9 flags them with ⚠).</p>
+<h3>Concept 8 — Inverse properties</h3>
+<p><code>suppliedBy owl:inverseOf supplies</code> says: <em>“Cell suppliedBy VoltCells” is the same fact as “VoltCells supplies Cell”</em>, read the other way.
+It exists for convenience (in RDF a triple only reads one way).</p>
+<p>Notice that the file declares <strong>no domain or range</strong> for <code>suppliedBy</code> (Step 4 shows <code>-</code>). They aren’t needed: they follow from <code>supplies</code>
+(domain <code>Part</code>, range <code>Supplier</code>, swapped). That’s a first example of Concept 10. Neo4j can follow any relationship in both directions, so we won’t store inverses there at all.</p>
+<h3>Concept 9 — Property chains</h3>
+<p><code>owl:propertyChainAxiom</code> says that following one property and then another implies a third, direct property:</p>
+<pre><code>Supplier ──hasAgreement──► SupplyAgreement ──coversPart──► Part
+    └────────────────────── supplies ─────────────────────────┘   (implied)
+</code></pre>
+<p>This is how the ontology keeps both views of the same fact: the <strong>detailed</strong> one (an agreement, which can hold a lead time)
+and the <strong>shortcut</strong> (<code>supplies</code>) that’s easy to ask about. The chain is an ordered list, so it’s stored as an RDF list of blank nodes (Concept 4):</p>
+<pre><code class="language-python">head = g.value(onto.properties[&quot;supplies&quot;].iri, OWL.propertyChainAxiom)
+node, step = head, 1
+while node != RDF.nil:
+    print(f&quot;step {step}: {g.value(node, RDF.first).n3(nm):&lt;16} (list cell {node.n3()})&quot;)
+    node, step = g.value(node, RDF.rest), step + 1
+print(&quot;=&gt; implies sc:supplies&quot;)
+</code></pre>
+<pre><code class="language-text">step 1: sc:hasAgreement  (list cell _:n5dbc9a9d988246d9b4197c57b5bf13d3b8)
+step 2: sc:coversPart    (list cell _:n5dbc9a9d988246d9b4197c57b5bf13d3b9)
+=&gt; implies sc:supplies
+</code></pre>
+<h3>Concept 10 — Asserted vs inferred (and the open world)</h3>
+<p>Everything above is about what’s <strong>asserted</strong>: the triples actually in the file. <code>load_ontology()</code> reads only that, on purpose.
+What <strong>follows</strong> from those triples (Acme is an Organization, VoltCells supplies the Cell, <code>suppliedBy</code> goes from Part to Supplier) is <strong>inferred</strong>,
+and that’s the reasoner’s job (Step 8).</p>
+<p>OWL reasons under the <strong>open-world assumption</strong>: a missing fact is <em>unknown</em>, not <em>false</em>. That’s why:</p>
+<ul>
+<li>disjointness has to be stated (otherwise two classes <em>might</em> overlap),</li>
+<li>domain/range and functional properties lead to conclusions rather than errors.</li>
+</ul>
+<p>A property graph like Neo4j does the opposite (<strong>closed world</strong>): what isn’t stored isn’t true. Bridging those two views is a thread through the whole project.</p>
+<h4>Summary: concept → triple → where it’s used later</h4>
+<table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>Triple pattern the loader looks for</th>
+<th>Later use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Class</td>
+<td><code>?c rdf:type owl:Class</code></td>
+<td>node labels (M5), extraction types (M3)</td>
+</tr>
+<tr>
+<td>Subclass</td>
+<td><code>?c rdfs:subClassOf ?parent</code></td>
+<td>extra labels (M5)</td>
+</tr>
+<tr>
+<td>Object / datatype property</td>
+<td><code>?p rdf:type owl:ObjectProperty</code> / <code>owl:DatatypeProperty</code></td>
+<td>relationships vs node properties (M5)</td>
+</tr>
+<tr>
+<td>Domain / range</td>
+<td><code>?p rdfs:domain ?d</code>, <code>?p rdfs:range ?r</code></td>
+<td>what the LLM may extract (M3), validation (M4)</td>
+</tr>
+<tr>
+<td>Characteristics</td>
+<td><code>?p rdf:type owl:TransitiveProperty</code>, …</td>
+<td>path queries, “at most one” checks (M4, M5)</td>
+</tr>
+<tr>
+<td>Inverse</td>
+<td><code>?p owl:inverseOf ?q</code></td>
+<td>skipped in Neo4j (M5)</td>
+</tr>
+<tr>
+<td>Chain</td>
+<td><code>?p owl:propertyChainAxiom ( ... )</code></td>
+<td>materialized <code>SUPPLIES</code> (M5)</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2>Step 3 — See the class hierarchy</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Print the classes as a tree: which classes are more specific versions of others.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python (<code>print_class_tree()</code>).</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>The hierarchy is the first thing a reasoner uses (Step 8), and the first problem for Neo4j, which has no hierarchy (Step 9).</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td><code>onto</code> → tree</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph.ontology import print_class_tree
+print_class_tree(onto)
+</code></pre>
+<pre><code class="language-text">Facility
+    └─ Plant
+    └─ Warehouse
+Item
+    └─ Part
+    └─ Product
+Location
+Organization
+    └─ Manufacturer
+    └─ Supplier
+Shipment
+SupplyAgreement
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Five top-level groups (<code>Organization</code>, <code>Item</code>, <code>Facility</code>, <code>Location</code>, <code>Shipment</code>) plus <code>SupplyAgreement</code> (your decision 1).
+Indented classes are subclasses: a <code>Manufacturer</code> <em>is an</em> <code>Organization</code>, a <code>Part</code> <em>is an</em> <code>Item</code>.
+The ontology also declares the top-level groups <strong>disjoint</strong>: nothing can be both an <code>Organization</code> and an <code>Item</code>.</p>
+</blockquote>
+<hr>
+<h2>Step 4 — See the relationships and attributes</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>List every property with its domain (start), range (end) and special characteristics.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>These are the only relationships and attributes the LLM will be allowed to produce (the extraction experiment), and they become Neo4j relationship types and properties (the Neo4j experiment).</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td><code>onto</code> → two tables</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">def show(props):
+    print(f&quot;{'property':&lt;16}{'domain (from)':&lt;17}{'range (to)':&lt;17}characteristics&quot;)
+    print(&quot;-&quot; * 80)
+    for p in sorted(props, key=lambda p: p.name):
+        extra = p.characteristics + ([f&quot;inverseOf {p.inverse_of}&quot;] if p.inverse_of else [])
+        extra += [f&quot;chain {' ∘ '.join(p.chain)}&quot;] if p.chain else []
+        print(f&quot;{p.name:&lt;16}{p.domain or '-':&lt;17}{p.range or '-':&lt;17}{', '.join(extra)}&quot;)
+
+print(&quot;RELATIONSHIPS (object properties)&quot;); show(onto.object_properties)
+print(&quot;\nATTRIBUTES (datatype properties)&quot;); show(onto.datatype_properties)
+</code></pre>
+<pre><code class="language-text">RELATIONSHIPS (object properties)
+property        domain (from)    range (to)       characteristics
+--------------------------------------------------------------------------------
+carries         Shipment         Item             
+coversPart      SupplyAgreement  Part             Functional
+hasAgreement    Supplier         SupplyAgreement  
+hasComponent    Item             Part             Transitive
+locatedIn       Facility         Location         Functional
+manufactures    Manufacturer     Product          
+operates        Organization     Facility         
+shipsFrom       Shipment         Facility         Functional
+shipsTo         Shipment         Facility         Functional
+stores          Warehouse        Item             
+suppliedBy      -                -                inverseOf supplies
+supplies        Supplier         Part             chain hasAgreement ∘ coversPart
+
+ATTRIBUTES (datatype properties)
+property        domain (from)    range (to)       characteristics
+--------------------------------------------------------------------------------
+country         Location         string           
+leadTimeDays    SupplyAgreement  integer          
+name            -                string           
+quantity        Shipment         integer          
+shipDate        Shipment         date             
+sku             Item             string           Functional
+status          Shipment         string           
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Read a row like a sentence: <em>“a <code>Shipment</code> <code>shipsFrom</code> a <code>Facility</code>”</em>.
+The last column holds rules:
+<strong>Transitive</strong> (<code>hasComponent</code>): if A has B and B has C, then A has C.
+<strong>Functional</strong> (<code>locatedIn</code>, <code>shipsFrom</code>, …): at most one value. A facility is in one location.
+<strong>inverseOf</strong> (<code>suppliedBy</code>): the same link read backwards.
+<strong>chain</strong> (<code>supplies</code>): <em>hasAgreement followed by coversPart</em> implies <em>supplies</em>.
+Attributes have a data type as range (<code>integer</code>, <code>date</code>, …) instead of a class.</p>
+</blockquote>
+<hr>
+<h2>Step 5 — Where do those characteristics come from?</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Print the raw triples stored about two properties.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python (<code>rdflib</code>).</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>To show there’s no magic: “Transitive” is just one more triple, and our loader looks for it.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td><code>onto.graph</code> → raw triples</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">nm = onto.graph.namespace_manager
+for prop in (&quot;hasComponent&quot;, &quot;supplies&quot;):
+    print(f&quot;--- every triple whose subject is sc:{prop}&quot;)
+    for p, o in sorted(onto.graph.predicate_objects(onto.properties[prop].iri)):
+        print(f&quot;  {p.n3(nm):&lt;26} {o.n3(nm)}&quot;)
+</code></pre>
+<pre><code class="language-text">--- every triple whose subject is sc:hasComponent
+  rdf:type                   owl:ObjectProperty
+  rdf:type                   owl:TransitiveProperty
+  rdfs:comment               &quot;Bill of materials. Transitive: if A has B and B has C, then A has C.&quot;
+  rdfs:domain                sc:Item
+  rdfs:label                 &quot;has component&quot;
+  rdfs:range                 sc:Part
+--- every triple whose subject is sc:supplies
+  rdf:type                   owl:ObjectProperty
+  rdfs:comment               &quot;A supplier provides a part. Derived from SupplyAgreement via a property chain, or stated directly.&quot;
+  rdfs:domain                sc:Supplier
+  rdfs:label                 &quot;supplies&quot;
+  rdfs:range                 sc:Part
+  owl:propertyChainAxiom     _:n5dbc9a9d988246d9b4197c57b5bf13d3b8
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> <code>hasComponent</code> has <strong>two</strong> <code>rdf:type</code> triples: <code>owl:ObjectProperty</code> <em>and</em> <code>owl:TransitiveProperty</code>. That second one is the whole
+“Transitive” characteristic. <code>load_ontology()</code> simply checks: <em>is the triple <code>(property, rdf:type, owl:TransitiveProperty)</code> present?</em>
+For <code>supplies</code>, the chain is stored as <code>owl:propertyChainAxiom</code> pointing at <code>_:...</code>, a <em>blank node</em> that starts an RDF list
+(<code>hasAgreement</code>, <code>coversPart</code>); the loader unrolls that list.</p>
+</blockquote>
+<hr>
+<h2>Step 6 — Ask the ontology a question with SPARQL</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Query: <em>which relationships can point at a <code>Part</code>?</em>, including relationships that point at <code>Item</code> (since every Part is an Item).</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python runs a SPARQL query over the triples.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>The schema is data too, so we can query it. Later we’ll feed answers like this to the LLM as context (“here’s what you may say about Parts”).</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>SPARQL query → list of relationships</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">q = '''
+PREFIX sc:   &lt;http://example.org/supplychain#&gt;
+PREFIX rdfs: &lt;http://www.w3.org/2000/01/rdf-schema#&gt;
+SELECT ?prop ?domain ?range WHERE {
+    ?prop rdfs:range ?range .               # a property and what it points to...
+    sc:Part rdfs:subClassOf* ?range .       # ...where Part is that class, or a subclass of it
+    OPTIONAL { ?prop rdfs:domain ?domain }
+}
+ORDER BY ?prop
+'''
+short = lambda t: str(t).split(&quot;#&quot;)[-1] if t else &quot;?&quot;
+for row in onto.graph.query(q):
+    print(f&quot;({short(row.domain)}) -[{short(row.prop)}]-&gt; ({short(row.range)})&quot;)
+</code></pre>
+<pre><code class="language-text">(Shipment) -[carries]-&gt; (Item)
+(SupplyAgreement) -[coversPart]-&gt; (Part)
+(Item) -[hasComponent]-&gt; (Part)
+(Warehouse) -[stores]-&gt; (Item)
+(Supplier) -[supplies]-&gt; (Part)
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Five relationships can end at a Part. Two of them (<code>carries</code>, <code>stores</code>) point at <code>Item</code>; they match because
+<code>rdfs:subClassOf*</code> walks up the hierarchy (<code>*</code> = “zero or more steps”). This is a small taste of <em>using the hierarchy</em> in queries.</p>
+</blockquote>
+<hr>
+<h2>Step 7 — Look at some example facts</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Print <code>ontology/versions/v0.1/examples.ttl</code>: a few concrete facts (individuals) about Acme Bikes, written using the ontology’s vocabulary.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🧑 You (via me) wrote them by hand. In the extraction experiment, 🤖 Claude will produce facts like these from text.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>The ontology alone has no data. To see what reasoning does, we need some facts to reason about.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td><code>examples.ttl</code> → text</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">print((V01_DIR / &quot;examples.ttl&quot;).read_text(encoding=&quot;utf-8&quot;))
+</code></pre>
+<pre><code class="language-text">@prefix sc:  &lt;http://example.org/supplychain#&gt; .
+@prefix ex:  &lt;http://example.org/data#&gt; .
+@prefix xsd: &lt;http://www.w3.org/2001/XMLSchema#&gt; .
+
+# A handful of hand-written facts (&quot;individuals&quot;) used in the ontology experiment
+# to see what an OWL reasoner adds. Notice how little is stated:
+# no ex:Acme a sc:Organization, no suppliedBy, no indirect components.
+
+ex:Acme        a sc:Manufacturer ; sc:name &quot;Acme Bikes&quot; ;
+               sc:manufactures ex:EBike ;
+               sc:operates ex:AcmePlant .
+
+# Note: we do NOT state &quot;VoltCells supplies Cell&quot;. We state the agreement,
+# and the property chain lets the reasoner derive the shortcut.
+ex:VoltCells   a sc:Supplier ; sc:name &quot;VoltCells Ltd&quot; ;
+               sc:hasAgreement ex:AgreementVC1 .
+ex:AgreementVC1 a sc:SupplyAgreement ; sc:coversPart ex:Cell ; sc:leadTimeDays 21 .
+
+ex:EBike       a sc:Product ; sc:name &quot;E-Bike X1&quot; ; sc:sku &quot;EB-X1&quot; ;
+               sc:hasComponent ex:BatteryPack .
+ex:BatteryPack a sc:Part ; sc:name &quot;Battery Pack 500Wh&quot; ; sc:sku &quot;BP-500&quot; ;
+               sc:hasComponent ex:Cell .
+ex:Cell        a sc:Part ; sc:name &quot;Li-ion Cell 21700&quot; ; sc:sku &quot;CL-21700&quot; .
+
+ex:AcmePlant   a sc:Plant ; sc:name &quot;Acme Plant Lyon&quot; ; sc:locatedIn ex:Lyon .
+ex:Lyon        a sc:Location ; sc:name &quot;Lyon&quot; ; sc:country &quot;France&quot; .
+
+# A deliberately sloppy fact: 'stores' has domain Warehouse,
+# so a reasoner will *infer* that AcmePlant is a Warehouse too.
+# (Open world: OWL infers, it does not reject. Remember this in the validation experiment.)
+ex:AcmePlant   sc:stores ex:Cell .
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Notice what is <strong>not</strong> written down: that Acme is an <code>Organization</code>, that VoltCells <code>supplies</code> the Cell, or that the E-Bike contains
+the Cell. Also notice the deliberately <strong>sloppy</strong> last fact: the Lyon <em>plant</em> <code>stores</code> cells, but <code>stores</code> is defined for <em>warehouses</em>.</p>
+</blockquote>
+<hr>
+<h2>Step 8 — Let the reasoner infer new facts</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Load ontology + example facts together, run an OWL reasoner, and print the facts it <em>added</em> about our individuals.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>📚 The <code>owlrl</code> reasoner applies the ontology’s rules. 🐍 Python compares before and after.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>This shows what the OWL rules (subclass, inverse, transitive, chain, domain) actually <em>do</em>, which is exactly what we must replicate or replace when we move to Neo4j.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>ontology + facts → facts + inferred facts</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">import owlrl
+from rdflib import Graph, Namespace
+
+EX = Namespace(&quot;http://example.org/data#&quot;)
+SC = Namespace(&quot;http://example.org/supplychain#&quot;)
+
+g = Graph()
+g.parse(V01_DIR / &quot;supply_chain.ttl&quot;)
+g.parse(V01_DIR / &quot;examples.ttl&quot;)
+before = set(g)
+
+owlrl.DeductiveClosure(owlrl.OWLRL_Semantics).expand(g)   # &lt;- the reasoner runs here
+new = set(g) - before
+print(f&quot;triples before: {len(before)}   after: {len(g)}   (+{len(new)}, mostly bookkeeping about the schema itself)\n&quot;)
+
+short = lambda t: str(t).split(&quot;#&quot;)[-1]
+# keep only new facts about our individuals; skip trivial &quot;X sameAs X&quot;
+interesting = sorted(
+    (short(s), short(p), short(o)) for s, p, o in new
+    if str(s).startswith(str(EX)) and (str(o).startswith(str(SC)) or str(o).startswith(str(EX))) and s != o
+)
+print(&quot;NEW FACTS ABOUT OUR DATA:&quot;)
+for s, p, o in interesting:
+    print(f&quot;  {s:&lt;12} {p:&lt;14} {o}&quot;)
+</code></pre>
+<pre><code class="language-text">triples before: 180   after: 569   (+389, mostly bookkeeping about the schema itself)
+
+NEW FACTS ABOUT OUR DATA:
+  Acme         type           Organization
+  AcmePlant    type           Facility
+  AcmePlant    type           Warehouse
+  BatteryPack  type           Item
+  Cell         suppliedBy     VoltCells
+  Cell         type           Item
+  EBike        hasComponent   Cell
+  EBike        type           Item
+  VoltCells    supplies       Cell
+  VoltCells    type           Organization
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> each new fact comes from one rule in the ontology:</p>
+<table>
+<thead>
+<tr>
+<th>Inferred fact</th>
+<th>Rule that produced it</th>
+<th>What it means for us</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Acme type Organization</code></td>
+<td><code>Manufacturer</code> is a subclass of <code>Organization</code></td>
+<td>Neo4j can’t infer this. We must add both labels ourselves (your decision 2).</td>
+</tr>
+<tr>
+<td><code>VoltCells supplies Cell</code></td>
+<td>property chain: <code>hasAgreement</code> then <code>coversPart</code> ⇒ <code>supplies</code></td>
+<td>The detailed form (agreement + lead time) and the shortcut stay consistent.</td>
+</tr>
+<tr>
+<td><code>Cell suppliedBy VoltCells</code></td>
+<td><code>suppliedBy</code> is the inverse of <code>supplies</code></td>
+<td>Neo4j doesn’t need this: it can follow any edge backwards.</td>
+</tr>
+<tr>
+<td><code>EBike hasComponent Cell</code></td>
+<td><code>hasComponent</code> is transitive</td>
+<td>Neo4j stores only direct links; we’ll find indirect ones with a path query.</td>
+</tr>
+<tr>
+<td><code>AcmePlant type Warehouse</code> ⚠️</td>
+<td><code>stores</code> has domain <code>Warehouse</code></td>
+<td><strong>The important one.</strong> OWL didn’t reject the sloppy fact. It concluded the plant must be a warehouse.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Why the last row matters:</strong> in OWL, domain and range are <em>inference rules</em>, not <em>validation rules</em> (this is called the
+<strong>open-world assumption</strong>: OWL assumes missing information exists somewhere, rather than treating it as an error).
+The LLM <em>will</em> produce sloppy facts in the extraction experiment. To <strong>reject</strong> them instead of silently “explaining” them,
+we’ll add our own <strong>closed-world validation</strong> in the validation experiment.</p>
+</blockquote>
+<hr>
+<h2>Step 9 — Preview: how will this become a Neo4j graph?</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Apply simple mapping rules (class → label, relationship → relationship type, attribute → node property) and flag where OWL and Neo4j disagree (⚠).</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python. Just a preview; the real mapping is built in the Neo4j experiment.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>To spot the mismatches early. Each ⚠ is a design decision for later.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td><code>onto</code> → planned labels, relationship types, properties</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">import re
+
+def rel_type(name):   # Neo4j convention: hasComponent -&gt; HAS_COMPONENT
+    return re.sub(r&quot;([a-z])([A-Z])&quot;, r&quot;\1_\2&quot;, name).upper()
+
+print(&quot;NODE LABELS (decision 2: every node also gets its parent labels + :Entity)&quot;)
+for c in sorted(onto.classes):
+    note = &quot;  ⚠ a relationship turned into a thing: node, or SUPPLIES edge with properties?&quot; if c == &quot;SupplyAgreement&quot; else &quot;&quot;
+    print(f&quot;  {c:&lt;16} -&gt; :Entity:&quot; + &quot;:&quot;.join([c] + onto.ancestors(c)) + note)
+
+print(&quot;\nRELATIONSHIP TYPES&quot;)
+for p in sorted(onto.object_properties, key=lambda p: p.name):
+    if p.inverse_of:
+        print(f&quot;  {p.name:&lt;16}⚠ skipped: inverse of {p.inverse_of}; Neo4j can follow edges both ways&quot;)
+        continue
+    notes = []
+    if p.chain:
+        notes.append(f&quot;⚠ derivable from {' -&gt; '.join(p.chain)}: store it, or compute it?&quot;)
+    if &quot;Transitive&quot; in p.characteristics:
+        notes.append(&quot;⚠ transitive: query with a path pattern, don't store every indirect link&quot;)
+    if &quot;Functional&quot; in p.characteristics:
+        notes.append(&quot;⚠ 'at most one': Neo4j won't enforce it, our code must&quot;)
+    print(f&quot;  (:{p.domain})-[:{rel_type(p.name)}]-&gt;(:{p.range})  &quot; + &quot;  &quot;.join(notes))
+
+print(&quot;\nNODE PROPERTIES&quot;)
+for p in sorted(onto.datatype_properties, key=lambda p: p.name):
+    print(f&quot;  :{p.domain or '(any)':&lt;16} .{p.name} : {p.range}&quot;)
+</code></pre>
+<pre><code class="language-text">NODE LABELS (decision 2: every node also gets its parent labels + :Entity)
+  Facility         -&gt; :Entity:Facility
+  Item             -&gt; :Entity:Item
+  Location         -&gt; :Entity:Location
+  Manufacturer     -&gt; :Entity:Manufacturer:Organization
+  Organization     -&gt; :Entity:Organization
+  Part             -&gt; :Entity:Part:Item
+  Plant            -&gt; :Entity:Plant:Facility
+  Product          -&gt; :Entity:Product:Item
+  Shipment         -&gt; :Entity:Shipment
+  Supplier         -&gt; :Entity:Supplier:Organization
+  SupplyAgreement  -&gt; :Entity:SupplyAgreement  ⚠ a relationship turned into a thing: node, or SUPPLIES edge with properties?
+  Warehouse        -&gt; :Entity:Warehouse:Facility
+
+RELATIONSHIP TYPES
+  (:Shipment)-[:CARRIES]-&gt;(:Item)  
+  (:SupplyAgreement)-[:COVERS_PART]-&gt;(:Part)  ⚠ 'at most one': Neo4j won't enforce it, our code must
+  (:Supplier)-[:HAS_AGREEMENT]-&gt;(:SupplyAgreement)  
+  (:Item)-[:HAS_COMPONENT]-&gt;(:Part)  ⚠ transitive: query with a path pattern, don't store every indirect link
+  (:Facility)-[:LOCATED_IN]-&gt;(:Location)  ⚠ 'at most one': Neo4j won't enforce it, our code must
+  (:Manufacturer)-[:MANUFACTURES]-&gt;(:Product)  
+  (:Organization)-[:OPERATES]-&gt;(:Facility)  
+  (:Shipment)-[:SHIPS_FROM]-&gt;(:Facility)  ⚠ 'at most one': Neo4j won't enforce it, our code must
+  (:Shipment)-[:SHIPS_TO]-&gt;(:Facility)  ⚠ 'at most one': Neo4j won't enforce it, our code must
+  (:Warehouse)-[:STORES]-&gt;(:Item)  
+  suppliedBy      ⚠ skipped: inverse of supplies; Neo4j can follow edges both ways
+  (:Supplier)-[:SUPPLIES]-&gt;(:Part)  ⚠ derivable from hasAgreement -&gt; coversPart: store it, or compute it?
+
+NODE PROPERTIES
+  :Location         .country : string
+  :SupplyAgreement  .leadTimeDays : integer
+  :(any)            .name : string
+  :Shipment         .quantity : integer
+  :Shipment         .shipDate : date
+  :Item             .sku : string
+  :Shipment         .status : string
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Most of the ontology maps cleanly. The ⚠ lines are where OWL has a <em>rule</em> that Neo4j doesn’t understand:
+inverses (not needed), transitivity (use path queries), “at most one” (enforce in code), the property chain (store or compute?),
+and the reified <code>SupplyAgreement</code> (node or edge?). Those become decisions in the Neo4j experiment.</p>
+</blockquote>
+<hr>
+<h2>🎯 Key takeaways: patterns to reuse</h2>
+<p>The steps above explain <em>how</em> things work. These are the lessons to carry into your own projects.</p>
+<p><strong>1. Make the ontology the contract, and generate everything else from it.</strong></p>
+<ul>
+<li><strong>Do:</strong> keep one machine-readable schema file (<code>supply_chain.ttl</code>) and <em>read</em> it from code, never retype its terms in prompts, code or database setup.</li>
+<li><strong>Why:</strong> in this project the LLM form (the extraction experiment), the validation rules (the validation experiment) and the Neo4j labels (the Neo4j experiment) all come from this one file. Change it once and everything follows.</li>
+<li><strong>Watch out:</strong> a class name hard-coded somewhere else is a second, silent copy of the contract that will drift.</li>
+</ul>
+<p><strong>2. When a value belongs to a <em>pair</em> of things, make the pair a thing.</strong></p>
+<ul>
+<li><strong>Do:</strong> if an attribute depends on two entities (a lead time depends on supplier <strong>and</strong> part), create a class for the relationship (<code>SupplyAgreement</code>), and keep the convenient shortcut (<code>supplies</code>) as something <em>derived</em> (a property chain).</li>
+<li><strong>Why:</strong> an attribute can only sit on one node. Put it on the supplier and “VoltCells has lead time 21” stops being true as soon as it supplies a second part.</li>
+<li><strong>Watch out:</strong> this is the most common modeling mistake, for people and LLMs alike. Ask “lead time <em>of what</em>?” for every attribute.</li>
+</ul>
+<p><strong>3. OWL rules <em>infer</em>; they don’t <em>validate</em>.</strong></p>
+<ul>
+<li><strong>Do:</strong> read domain, range and functional properties as “if this is stated, then conclude that”. If you need to <strong>reject</strong> bad data, add a separate closed-world check (SHACL or code, see the validation experiment).</li>
+<li><strong>Why:</strong> in Step 8 the reasoner didn’t reject the plant that <code>stores</code> cells; it concluded the plant is a warehouse. Under the open world, missing or odd information is explained, not refused.</li>
+<li><strong>Watch out:</strong> “the ontology will catch it” is a false sense of safety. It catches nothing unless you add validation.</li>
+</ul>
+<p><strong>4. Store what’s stated; derive what follows.</strong></p>
+<ul>
+<li><strong>Do:</strong> for every rule (subclass, inverse, transitive, chain), decide <em>where</em> its conclusions are produced: by a reasoner, by a query at read time, or stored once by your loader.</li>
+<li><strong>Why:</strong> <code>suppliedBy</code>, indirect components and <code>Acme is an Organization</code> were never written down; the rules produced them. Storing them by hand too would create two versions of the same fact that can disagree.</li>
+<li><strong>Watch out:</strong> a derived fact that’s also stored needs to be recomputed whenever its sources change.</li>
+</ul>
+<p><strong>5. Check the gap to your target system early.</strong></p>
+<ul>
+<li><strong>Do:</strong> before building, list each ontology feature and say how the target (here Neo4j) will handle it: map directly, drop, replace with a path query, enforce in code, or store.</li>
+<li><strong>Why:</strong> Step 9 showed that most of the ontology maps cleanly, and exactly the <em>rules</em> don’t (hierarchy, inverse, transitive, functional, chain). Each ⚠ became a design decision instead of a surprise.</li>
+<li><strong>Watch out:</strong> a feature with no plan in the target system isn’t enforced anywhere, even if the ontology states it.</li>
+</ul>
+<blockquote>
+<p><strong>In one line:</strong> the ontology is a <em>contract plus rules</em>. Know which rules infer, which must be validated, and which your database will need you to implement.</p>
+</blockquote>
+<hr>
+<h2>🧭 Decisions taken</h2>
+<p>What was decided after this experiment, and where it shows up later.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Decision</th>
+<th>Choice</th>
+<th>Why</th>
+<th>Applied in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Where does <code>leadTimeDays</code> live?</td>
+<td>On a <code>SupplyAgreement</code> class, with a property chain that derives <code>supplies</code></td>
+<td>A lead time belongs to a supplier–part <em>pair</em>, not to the supplier or the part alone</td>
+<td>this ontology (v0.1, Steps 3 and 8)</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Neo4j labels: every parent class, or only the most specific one?</td>
+<td>Every parent label, plus a shared <code>:Entity</code> label. The graph is rebuilt whenever the ontology changes</td>
+<td>Neo4j has no class hierarchy: a query for <code>:Organization</code> must still find suppliers</td>
+<td>Neo4j experiment</td>
+</tr>
+<tr>
+<td>3</td>
+<td>What does the LLM see when it drafts an ontology?</td>
+<td>Both the domain story and the competency questions</td>
+<td>The questions set the scope; the story adds richness</td>
+<td>drafting experiment</td>
+</tr>
+</tbody>
+</table>
+<p>Left open here, settled in the validation experiment (decision k): in Neo4j, is a <code>SupplyAgreement</code> a node or a <code>SUPPLIES</code> relationship carrying <code>leadTimeDays</code>? It became a <strong>node</strong>.</p>
+
+  </div>
+  
+    
+    
+      <nav class="series-nav" aria-label="LLMs, Ontologies and Knowledge Graphs">
+        <a class="series-prev" href="/ai/llm-ontology-graph/"><span>Previous</span>LLMs, Ontologies and Knowledge Graphs: Series Overview</a>
+        <a class="series-next" href="/ai/llm-ontology-graph/02-llm-drafts-ontology/"><span>Next</span>Let the LLM design an ontology</a>
+      </nav>
+    
+  
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

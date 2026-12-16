@@ -1,0 +1,1610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Let the LLM design an ontology — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/ai/" aria-current="page">AI</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/ai/">AI</a></p>
+    <h1>Let the LLM design an ontology</h1>
+    <p class="article-meta">
+      
+      
+      <time datetime="2026">December 15, 2026</time>
+    </p>
+    <p class="page-lead">We ask Claude to design a supply-chain ontology **without showing it the one manually created**, then compare its design with the one we built by hand in the ontology experiment.</p>
+  </header>
+  <div class="prose">
+    <blockquote>
+<p>💻 <strong>Code for this experiment:</strong> <a href="https://github.com/nuneskris/learnLLMOntoGraph/blob/main/notebooks/02_llm_drafts_ontology.ipynb">the notebook</a> · <a href="https://github.com/nuneskris/learnLLMOntoGraph/blob/main/src/myontograph/drafting.py"><code>drafting.py</code></a> · <a href="https://github.com/nuneskris/learnLLMOntoGraph/blob/main/src/myontograph/llm.py"><code>llm.py</code></a> · <a href="https://github.com/nuneskris/learnLLMOntoGraph/tree/main/src/myontograph">all helper code</a> · <a href="https://github.com/nuneskris/learnLLMOntoGraph">the full project on GitHub</a></p>
+</blockquote>
+<h3>In one sentence</h3>
+<p>We ask Claude to design a supply-chain ontology <strong>without showing it the one manually created</strong>, then compare its design with the one we built by hand in the ontology experiment.</p>
+<h3>Why are we doing this?</h3>
+<p>Building an ontology by hand is slow and needs an expert. LLMs know a lot about modeling. Can one do the first draft?
+Even if the answer is “partly”, seeing <em>what it gets right and wrong</em> teaches us where the LLM belongs in the pipeline.</p>
+<h3>Where we are in the project</h3>
+<pre><code> Hand-built   →   LLM drafts an    →   LLM extracts    →   Validate    →   Load into   →   Ask questions
+ ontology         ontology             facts from text     the facts       Neo4j           in plain English
+ (done)           (THIS NOTEBOOK)
+</code></pre>
+<h3>Who does what (icons used in every step)</h3>
+<table>
+<thead>
+<tr>
+<th>Icon</th>
+<th>Actor</th>
+<th>Role in this notebook</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>🧑</td>
+<td><strong>You</strong> (the human)</td>
+<td>Wrote the competency questions; decides what to keep from the LLM’s ideas</td>
+</tr>
+<tr>
+<td>🐍</td>
+<td><strong>Python code</strong> (our code in <code>src/myontograph/</code>)</td>
+<td>Prepares prompts, converts the answer to OWL, checks and compares</td>
+</tr>
+<tr>
+<td>🤖</td>
+<td><strong>Claude</strong> (the LLM, via the API)</td>
+<td>Designs the ontology; later matches its terms to ours</td>
+</tr>
+</tbody>
+</table>
+<h3>Words you’ll meet</h3>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Competency question</strong></td>
+<td>A question the finished graph must be able to answer. It defines <em>what the ontology is for</em>.</td>
+</tr>
+<tr>
+<td><strong>Prompt</strong></td>
+<td>The text we send to Claude.</td>
+</tr>
+<tr>
+<td><strong>Structured output</strong></td>
+<td>We give Claude a fixed form (a schema). Its answer <em>must</em> fill that form, with no free text.</td>
+</tr>
+<tr>
+<td><strong>Pydantic</strong></td>
+<td>A Python library for defining such forms as classes, and checking data against them.</td>
+</tr>
+<tr>
+<td><strong>Draft</strong></td>
+<td>The ontology Claude proposes.</td>
+</tr>
+<tr>
+<td><strong>Alignment</strong></td>
+<td>Matching terms between two ontologies by <em>meaning</em> (e.g. <code>Part</code> ≈ <code>Component</code>).</td>
+</tr>
+<tr>
+<td><strong>Reified / reification</strong></td>
+<td>Turning a relationship into a thing (a class) so it can have its own attributes, e.g. <code>SupplyAgreement</code> holding a lead time.</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>📌 <strong>Ontology version:</strong> we compare against <strong>v0.1</strong> (the hand-built ontology from the ontology experiment, frozen in <code>ontology/versions/v0.1/</code>). The changes merged after this experiment are listed in <code>ontology/CHANGELOG.md</code>.</p>
+<p>💰 Claude’s answers are saved in <code>data/drafts/</code>. Running this notebook again costs nothing. To ask Claude again, pass <code>force=True</code>.</p>
+</blockquote>
+<hr>
+<h2>Before we start — the concepts behind <code>drafting.py</code></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>The ideas that <code>src/myontograph/drafting.py</code> is built on, one at a time, each with the step where you’ll see it in action.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Small, offline examples. No call to 🤖 Claude in this section.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>The steps below show <em>what happens</em>. These concepts explain <em>why it’s done that way</em>, and they apply to any project where an LLM designs or fills a schema.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>the concepts → a toy draft, its OWL, and a check that catches a mistake</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Concept</th>
+<th>In one line</th>
+<th>Seen in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Competency questions</td>
+<td>An ontology is designed to answer specific questions; they define its scope.</td>
+<td>Steps 1, 8, 12</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Schema vs data (TBox vs ABox)</td>
+<td>Classes describe <em>kinds</em> of things; specific companies and products are data.</td>
+<td>Step 3</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Structured output</td>
+<td>The LLM must answer by filling a typed form, not by writing free text.</td>
+<td>Steps 2, 4</td>
+</tr>
+<tr>
+<td>4</td>
+<td>The form limits what the LLM can say</td>
+<td>A field that isn’t in the form can’t be proposed.</td>
+<td>Steps 2, 10</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Prompt = role + rules + data</td>
+<td>The system prompt sets the role and rules; tags separate our data from our instructions.</td>
+<td>Step 3</td>
+</tr>
+<tr>
+<td>6</td>
+<td>LLM proposes content, code writes syntax</td>
+<td>Claude produces JSON; our code turns it into OWL triples.</td>
+<td>Step 5</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Shape vs meaning</td>
+<td>A valid form can still be inconsistent, so code checks it.</td>
+<td>Step 6</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Ontology alignment</td>
+<td>Comparing two ontologies by meaning, not by spelling.</td>
+<td>Steps 9, 10</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Evaluating a draft</td>
+<td>Coverage vs extras, and a <em>claim</em> vs a <em>proof</em>.</td>
+<td>Steps 8, 11, 12</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Non-determinism and caching</td>
+<td>The same prompt can give a different answer, so answers are saved.</td>
+<td>Step 4</td>
+</tr>
+</tbody>
+</table>
+<h3>Concept 1 — Competency questions</h3>
+<p>A <strong>competency question</strong> (CQ) is a question the finished knowledge graph must be able to answer, e.g. <em>“Which suppliers provide parts for the E-Bike?”</em>.
+CQs are to an ontology what requirements are to software:</p>
+<ul>
+<li>they set the <strong>scope</strong>: a term no question needs is a candidate for removal;</li>
+<li>they give a <strong>test</strong>: an ontology is “done” when every CQ can be written as a query over it (the question-answering experiment does exactly that).</li>
+</ul>
+<p>A domain description (our story) tells the designer <em>what exists</em>; the CQs say <em>what matters</em>. Step 8 runs the experiment that shows the difference.</p>
+<h3>Concept 2 — Schema vs data (TBox vs ABox)</h3>
+<p>Description logics (the theory behind OWL) split knowledge into two boxes:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>TBox (terminology)</th>
+<th>ABox (assertions)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Contains</td>
+<td>classes, properties, rules</td>
+<td>individuals and facts about them</td>
+</tr>
+<tr>
+<td>Example</td>
+<td><code>Supplier</code>, <code>supplies</code>, “<code>hasComponent</code> is transitive”</td>
+<td><code>VoltCells</code>, “VoltCells supplies Cell”</td>
+</tr>
+<tr>
+<td>In this project</td>
+<td><code>supply_chain.ttl</code> (ontology and drafting experiments)</td>
+<td><code>examples.ttl</code>, facts extracted from text (the extraction experiment)</td>
+</tr>
+</tbody>
+</table>
+<p>A frequent mistake, by people and LLMs alike, is putting ABox things in the TBox: a class <code>VoltCells</code>, or a class <code>EBikeX1</code>.
+That’s why the system prompt says <em>“Do not create classes for individual things … those are data, not schema.”</em> In this experiment we only ask for a TBox.</p>
+<h3>Concept 3 — Structured output</h3>
+<p>Instead of asking <em>“please answer in JSON”</em> and hoping, we give the API a <strong>schema</strong> and the model’s answer is constrained to fit it.
+The schema is written once, in Python, as Pydantic classes (<code>OntologyDraft</code>, <code>DraftClass</code>, …). Pydantic turns it into <strong>JSON Schema</strong>,
+the language-neutral description the API actually receives, and later checks the answer against the same classes.</p>
+<pre><code>Pydantic classes ──► JSON Schema ──► API constrains Claude's answer ──► JSON ──► Pydantic validates ──► OntologyDraft object
+</code></pre>
+<p>Here’s the JSON Schema for one part of the form:</p>
+<pre><code class="language-python">import json
+from myontograph.drafting import OntologyDraft
+
+schema = OntologyDraft.model_json_schema()
+print(json.dumps(schema[&quot;$defs&quot;][&quot;DraftDatatypeProperty&quot;], indent=2))
+</code></pre>
+<pre><code class="language-text">{
+  &quot;properties&quot;: {
+    &quot;name&quot;: {
+      &quot;description&quot;: &quot;lowerCamelCase attribute name, e.g. 'leadTimeDays'&quot;,
+      &quot;title&quot;: &quot;Name&quot;,
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;domain&quot;: {
+      &quot;description&quot;: &quot;Class name the attribute belongs to&quot;,
+      &quot;title&quot;: &quot;Domain&quot;,
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;datatype&quot;: {
+      &quot;enum&quot;: [
+        &quot;string&quot;,
+        &quot;integer&quot;,
+        &quot;decimal&quot;,
+        &quot;date&quot;,
+        &quot;boolean&quot;
+      ],
+      &quot;title&quot;: &quot;Datatype&quot;,
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;description&quot;: {
+      &quot;title&quot;: &quot;Description&quot;,
+      &quot;type&quot;: &quot;string&quot;
+    }
+  },
+  &quot;required&quot;: [
+    &quot;name&quot;,
+    &quot;domain&quot;,
+    &quot;datatype&quot;,
+    &quot;description&quot;
+  ],
+  &quot;title&quot;: &quot;DraftDatatypeProperty&quot;,
+  &quot;type&quot;: &quot;object&quot;
+}
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Every field has a type, and <code>datatype</code> is an <code>enum</code>: the model can only choose one of five values (<code>string</code>, <code>integer</code>, …).
+That is a <strong>hard constraint</strong>: an invented type like <code>&quot;money&quot;</code> is impossible.
+The <code>description</code> texts are <strong>soft constraints</strong>: they’re instructions the model reads (<em>“lowerCamelCase attribute name”</em>), but nothing enforces them.
+Field descriptions are part of the prompt, which makes the schema a place to write instructions.</p>
+</blockquote>
+<h3>Concept 4 — The form limits what the LLM can say</h3>
+<p>The form is also a <strong>ceiling</strong> on expressiveness. Compare it with the OWL features in the ontolgy basis page.</p>
+<pre><code class="language-python">fields = {name for m in schema[&quot;$defs&quot;].values() for name in m.get(&quot;properties&quot;, {})}
+owl_features = {
+    &quot;subclass (one parent)&quot;:      &quot;parent&quot; in fields,
+    &quot;domain / range&quot;:             {&quot;domain&quot;, &quot;range&quot;} &lt;= fields,
+    &quot;transitive&quot;:                 &quot;transitive&quot; in fields,
+    &quot;functional&quot;:                 &quot;functional&quot; in fields,
+    &quot;inverse properties&quot;:         &quot;inverse_of&quot; in fields,
+    &quot;property chains&quot;:            &quot;chain&quot; in fields,
+    &quot;disjoint classes&quot;:           &quot;disjoint_with&quot; in fields,
+    &quot;several parents per class&quot;:  &quot;parents&quot; in fields,
+}
+for feature, possible in owl_features.items():
+    print(f&quot;  {'✓' if possible else '✗'} {feature}&quot;)
+</code></pre>
+<pre><code class="language-text">  ✓ subclass (one parent)
+  ✓ domain / range
+  ✓ transitive
+  ✓ functional
+  ✗ inverse properties
+  ✗ property chains
+  ✗ disjoint classes
+  ✗ several parents per class
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> The LLM can propose subclasses, domains/ranges, transitive and functional properties, and nothing else.
+However good its idea, it can’t propose a property chain or a disjointness rule. This is a <strong>design trade-off</strong>: a smaller form gives simpler, more predictable answers,
+a bigger one more expressive ones. Step 10 shows the cost (<code>supplies</code> has no match because no chain could be expressed).
+<strong>Whoever designs the schema decides what the LLM is allowed to say</strong>, a lesson that comes back in the extraction experiment, where the <em>ontology</em> becomes the form.</p>
+</blockquote>
+<h3>Concept 5 — Prompt = role + rules + data</h3>
+<p>The request to Claude has two parts:</p>
+<ul>
+<li>the <strong>system prompt</strong> (<code>SYSTEM</code>): a role (<em>“experienced ontology engineer”</em>) and modeling principles. It’s the same for every variant;</li>
+<li>the <strong>user message</strong> (<code>build_prompt()</code>): the task plus <em>our data</em>, wrapped in tags such as <code>&lt;domain_description&gt;</code> and <code>&lt;competency_questions&gt;</code>.</li>
+</ul>
+<p>The tags matter: they mark where the data begins and ends, so text inside the story is read as <em>material to model</em>, not as <em>instructions to follow</em>.
+Changing only the user message, and keeping everything else equal, is what makes Step 8 a fair experiment.</p>
+<h3>Concept 6 — LLM proposes content, code writes syntax</h3>
+<p>Claude never writes Turtle. It fills the form, and <code>draft_to_graph()</code> turns each field into OWL triples using fixed rules:</p>
+<table>
+<thead>
+<tr>
+<th>Draft field</th>
+<th>OWL triple written by code</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>a class <code>C</code></td>
+<td><code>d:C rdf:type owl:Class</code></td>
+</tr>
+<tr>
+<td><code>parent: P</code></td>
+<td><code>d:C rdfs:subClassOf d:P</code></td>
+</tr>
+<tr>
+<td>an object property <code>p</code></td>
+<td><code>d:p rdf:type owl:ObjectProperty</code> + <code>rdfs:domain</code>, <code>rdfs:range</code></td>
+</tr>
+<tr>
+<td><code>transitive: true</code> / <code>functional: true</code></td>
+<td><code>d:p rdf:type owl:TransitiveProperty</code> / <code>owl:FunctionalProperty</code></td>
+</tr>
+<tr>
+<td>a datatype property with <code>datatype: integer</code></td>
+<td><code>d:p rdf:type owl:DatatypeProperty</code> + <code>rdfs:range xsd:integer</code></td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td><code>rdfs:comment &quot;...&quot;</code></td>
+</tr>
+</tbody>
+</table>
+<p>This splits the work by strength: the LLM handles <strong>meaning</strong> (what to model), code handles <strong>form</strong> (valid OWL every time). The JSON is an <em>intermediate representation</em> between the two.</p>
+<p>All draft terms go in their own <strong>namespace</strong>, <code>d:</code> (<code>http://example.org/draft#</code>), so a draft’s <code>Supplier</code> can never be mistaken for our official <code>sc:Supplier</code>,
+even when both are loaded in one graph. Same name, different IRI, different term (the ontology experiment, Concept 2).</p>
+<p>Let’s build a tiny draft by hand, as if Claude had answered, and convert it:</p>
+<pre><code class="language-python">from myontograph.drafting import DraftClass, DraftObjectProperty, DraftDatatypeProperty, draft_to_graph
+
+toy = OntologyDraft(
+    classes=[
+        DraftClass(name=&quot;Organization&quot;, parent=None, description=&quot;A company.&quot;),
+        DraftClass(name=&quot;Supplier&quot;, parent=&quot;Organization&quot;, description=&quot;A company that sells parts.&quot;),
+        DraftClass(name=&quot;Part&quot;, parent=None, description=&quot;A component.&quot;),
+    ],
+    object_properties=[
+        DraftObjectProperty(name=&quot;supplies&quot;, domain=&quot;Supplier&quot;, range=&quot;Part&quot;,
+                            transitive=False, functional=False, description=&quot;Supplier sells this part.&quot;),
+    ],
+    datatype_properties=[
+        DraftDatatypeProperty(name=&quot;leadTimeDays&quot;, domain=&quot;Supplier&quot;, datatype=&quot;integer&quot;, description=&quot;Days to deliver.&quot;),
+    ],
+    question_coverage=[],
+    design_notes=&quot;A toy example, written by hand.&quot;,
+)
+print(draft_to_graph(toy).serialize(format=&quot;turtle&quot;))
+</code></pre>
+<pre><code class="language-text">@prefix d: &lt;http://example.org/draft#&gt; .
+@prefix owl: &lt;http://www.w3.org/2002/07/owl#&gt; .
+@prefix rdfs: &lt;http://www.w3.org/2000/01/rdf-schema#&gt; .
+@prefix xsd: &lt;http://www.w3.org/2001/XMLSchema#&gt; .
+
+d:leadTimeDays a owl:DatatypeProperty ;
+    rdfs:comment &quot;Days to deliver.&quot; ;
+    rdfs:domain d:Supplier ;
+    rdfs:range xsd:integer .
+
+d:supplies a owl:ObjectProperty ;
+    rdfs:comment &quot;Supplier sells this part.&quot; ;
+    rdfs:domain d:Supplier ;
+    rdfs:range d:Part .
+
+d:Organization a owl:Class ;
+    rdfs:comment &quot;A company.&quot; .
+
+d:Part a owl:Class ;
+    rdfs:comment &quot;A component.&quot; .
+
+d:Supplier a owl:Class ;
+    rdfs:comment &quot;A company that sells parts.&quot; ;
+    rdfs:subClassOf d:Organization .
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Valid Turtle, in the same building blocks as the ontology experiment, produced without any LLM.
+Note one modeling weakness the code happily accepted: <code>leadTimeDays</code> sits on <code>Supplier</code>, so a supplier has <em>one</em> lead time for <em>all</em> its parts.
+That’s the reason for <code>SupplyAgreement</code> (the ontology experiment, decision 1). Code guarantees syntax, not good design: that’s still your judgment.</p>
+</blockquote>
+<h3>Concept 7 — Shape vs meaning</h3>
+<p>The schema guarantees the <strong>shape</strong> of the answer: every class has a name, every property a domain and range, every datatype is one of five.
+It can’t guarantee <strong>internal consistency</strong>, because whether <code>range: &quot;Component&quot;</code> is valid depends on <em>other</em> parts of the answer (is there a class <code>Component</code>?).
+JSON Schema can’t express “this string must be one of the names in that other list”.</p>
+<p>So code checks what the schema can’t. <code>dangling_references()</code> checks <strong>referential integrity</strong>: every name <em>used</em> (parent, domain, range, a term in a CQ answer) must be <em>defined</em>.
+Let’s break the toy draft on purpose:</p>
+<pre><code class="language-python">from myontograph.drafting import dangling_references
+
+broken = toy.model_copy(deep=True)
+broken.object_properties[0].range = &quot;Component&quot;          # used, but never defined as a class
+broken.classes[1].parent = &quot;Company&quot;                       # same mistake for a parent
+
+print(&quot;toy draft:    &quot;, dangling_references(toy) or &quot;no problems&quot;)
+print(&quot;broken draft: &quot;, dangling_references(broken))
+</code></pre>
+<pre><code class="language-text">toy draft:     no problems
+broken draft:  [&quot;class Supplier: parent 'Company' is not defined&quot;, &quot;supplies: range 'Component' is not defined&quot;]
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Both mistakes pass the schema (they’re just strings) and are caught by code. This is the pattern for the whole project:
+<strong>the LLM proposes, code verifies</strong>. The validation experiment grows this into full validation of extracted facts.</p>
+</blockquote>
+<h3>Concept 8 — Ontology alignment (matching)</h3>
+<p><strong>Alignment</strong> means finding which terms in two ontologies correspond. It’s a classic problem in data integration (merging two companies’ data models is the same task).
+There are two broad approaches:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Lexical matching</th>
+<th>Semantic matching</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Compares</td>
+<td>names (spelling)</td>
+<td>meaning: descriptions, domain/range, position in the hierarchy</td>
+</tr>
+<tr>
+<td><code>shipsFrom</code> vs <code>shipmentOrigin</code></td>
+<td>✗ no match</td>
+<td>✓ equivalent</td>
+</tr>
+<tr>
+<td>Done by</td>
+<td><code>exact_overlap()</code> (Step 9)</td>
+<td><code>align()</code>, a second Claude call (Step 10)</td>
+</tr>
+</tbody>
+</table>
+<p>A match isn’t just yes/no. <code>align()</code> uses relation types that mirror the standard SKOS mapping vocabulary:</p>
+<table>
+<thead>
+<tr>
+<th><code>align()</code> relation</th>
+<th>Meaning</th>
+<th>SKOS equivalent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>equivalent</code></td>
+<td>same meaning</td>
+<td><code>skos:exactMatch</code></td>
+</tr>
+<tr>
+<td><code>draft_is_broader</code></td>
+<td>draft term is more general (<code>Location</code> vs <code>Place</code>)</td>
+<td><code>skos:broadMatch</code></td>
+</tr>
+<tr>
+<td><code>draft_is_narrower</code></td>
+<td>draft term is more specific (<code>Location</code> vs <code>City</code>)</td>
+<td><code>skos:narrowMatch</code></td>
+</tr>
+<tr>
+<td><code>related</code></td>
+<td>connected but not the same (<code>operates</code> vs <code>operatedBy</code>)</td>
+<td><code>skos:relatedMatch</code></td>
+</tr>
+<tr>
+<td><code>none</code></td>
+<td>nothing similar</td>
+<td>(no mapping)</td>
+</tr>
+</tbody>
+</table>
+<p>Note that matching is itself done with structured output (an <code>Alignment</code> form with an <code>enum</code> for the relation), so Concepts 3 and 7 apply here too.</p>
+<h3>Concept 9 — Evaluating a draft</h3>
+<p>There’s no single score for an ontology. <code>summarize()</code> (Step 11) looks from several sides:</p>
+<ul>
+<li><strong>Coverage</strong> (like <em>recall</em>): how many of <em>our</em> terms does the draft have a match for?</li>
+<li><strong>Extras</strong> (the opposite of <em>precision</em>): how many draft terms have no counterpart in ours? Extras aren’t wrong, but each one is scope you must justify.</li>
+<li><strong>CQ coverage</strong>: does the design answer the questions? Here it’s only <strong>Claude’s claim</strong> (<code>question_coverage</code>): it names the terms, our code checks the terms exist,
+but nobody has run a query yet. A claim becomes proof only in the question-answering experiment.</li>
+</ul>
+<p>Comparing drafts made from different inputs (story only, questions only, both) while changing nothing else is an <strong>ablation</strong>: it tells you what each input contributes.</p>
+<h3>Concept 10 — Non-determinism and caching</h3>
+<p>Ask an LLM the same thing twice and the answer can differ (other names, one class more or less). Two consequences:</p>
+<ul>
+<li><strong>Reproducibility</strong>: <code>draft_ontology()</code> and <code>align()</code> save each answer in <code>data/drafts/</code> and reuse it. The notebook then gives the same results every run, costs nothing,
+and the drafts can be versioned in git like any other artifact. <code>force=True</code> asks again.</li>
+<li><strong>Don’t over-read one answer</strong>: one draft is one sample. Conclusions like “questions set the scope” are worth trusting only if they hold across runs (see the exercises at the end).</li>
+</ul>
+<p>Now, the steps, where each concept is used on the real inputs.</p>
+<hr>
+<h2>Step 1 — Read the inputs we will give Claude</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Load the two input files: a short story describing Acme Bikes’ supply chain, and the list of competency questions.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🧑 You wrote both files (in a real project: a domain expert). 🐍 Python just reads them.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>The LLM can only model what it is told about. These two files are <em>everything</em> it will know about our domain.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td><code>data/domain/*.md</code> → <code>story</code> (text) and <code>questions</code> (list of 8)</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph.drafting import load_inputs
+
+story, questions = load_inputs()
+
+print(&quot;=== THE STORY ===&quot;)
+print(story)
+print(&quot;=== THE COMPETENCY QUESTIONS ===&quot;)
+for i, q in enumerate(questions, 1):
+    print(f&quot;CQ{i}. {q}&quot;)
+</code></pre>
+<pre><code class="language-text">=== THE STORY ===
+# Acme Bikes — supply chain overview (fictional)
+
+Acme Bikes is a manufacturer of electric bicycles. Its flagship product, the E-Bike X1 (SKU EB-X1),
+is assembled at the Acme plant in Lyon, France. A second, smaller plant in Porto, Portugal builds
+the City C2 commuter bike. Finished bikes are stored at Acme's central warehouse in Mâcon, France,
+before they are picked up by Velo Distribution, a distributor that sells them to bike shops across
+Western Europe.
+
+Each E-Bike X1 is built from a battery pack (BP-500), an aluminium frame (FR-AL7) and a hub motor
+(HM-250). The battery pack itself is assembled from forty Li-ion cells of type 21700 (CL-21700)
+and a battery management board (BMS-12). The City C2 uses the same hub motor and frame but a
+smaller battery pack (BP-300) built from the same 21700 cells.
+
+Parts come from several suppliers. VoltCells Ltd, based in Wrocław, Poland, is the only source
+of the 21700 cells; under its supply agreement with Acme the lead time is 21 days. Ferro Frames
+in Brescia, Italy supplies the aluminium frames with a lead time of 35 days, and since 2025 a
+second frame supplier, Alu Tech in Valencia, Spain, also supplies FR-AL7 frames with a lead time
+of 28 days. Hub motors come from DriveCo in Shenzhen, China with a 60-day lead time, and the
+BMS boards from Circuitra in Tallinn, Estonia with 14 days. VoltCells holds an ISO 9001 quality
+certification; DriveCo's certification expired last year.
+
+VoltCells operates its own warehouse in Wrocław, which stores cells ready for shipping. Goods are
+moved by freight carriers such as Rhône Freight. For example, shipment SH-1042 left the VoltCells
+warehouse in Wrocław on 3 March 2026 carrying 20,000 CL-21700 cells to the Acme plant in Lyon and
+is currently in transit. Shipment SH-1043 carried 500 FR-AL7 frames from Ferro Frames' plant in
+Brescia to Lyon and was delivered on 10 March 2026. The Lyon plant also keeps a small buffer
+stock of cells on site.
+
+=== THE COMPETENCY QUESTIONS ===
+CQ1. Which suppliers provide parts used, directly or indirectly, in the E-Bike X1?
+CQ2. Which products are at risk if VoltCells stops delivering?
+CQ3. What is the lead time of each part in the E-Bike X1, and which is the longest?
+CQ4. Which parts have only one supplier (single-source risk)?
+CQ5. Which warehouses store Li-ion cells, and in which city are they?
+CQ6. Which shipments are in transit to the Lyon plant, and what do they carry?
+CQ7. Which facilities does Acme Bikes operate, and in which countries?
+CQ8. Which shipments left a facility in Poland in March 2026?
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Two different kinds of input.
+<strong>The story</strong> describes the world: companies, parts, plants, shipments. It also mentions things we <em>didn’t</em> model
+in the ontology experiment (a distributor, a freight carrier, certifications, “forty cells per pack”).
+<strong>The questions</strong> describe the <em>purpose</em>: what users will ask the graph. Notice they never mention certifications or distributors.
+We’ll see that these two inputs pull the design in different directions.</p>
+</blockquote>
+<hr>
+<h2>Step 2 — Look at the form Claude must fill in</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Show the structure (schema) that Claude’s answer must follow: a list of classes, a list of relationships, a list of attributes…</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 We defined it in Python (<code>OntologyDraft</code> in <code>src/myontograph/drafting.py</code>). The API enforces it on 🤖 Claude.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>If we let Claude write OWL text freely, it could make syntax errors or invent keywords. With a form, the answer is always well-formed, and our code writes the OWL.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>Python class → the form Claude will receive</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph.drafting import OntologyDraft, DraftClass, DraftObjectProperty, DraftDatatypeProperty, QuestionCoverage
+
+def show_form(model, indent=&quot;&quot;):
+    print(f&quot;{indent}{model.__name__}&quot;)
+    for name, field in model.model_fields.items():
+        desc = f&quot;   # {field.description}&quot; if field.description else &quot;&quot;
+        print(f&quot;{indent}   • {name}: {field.annotation}{desc}&quot;.replace(&quot;myontograph.drafting.&quot;, &quot;&quot;).replace(&quot;typing.&quot;, &quot;&quot;)
+              .replace(&quot;&lt;class '&quot;, &quot;&quot;).replace(&quot;'&gt;&quot;, &quot;&quot;))
+
+for m in (OntologyDraft, DraftClass, DraftObjectProperty, DraftDatatypeProperty, QuestionCoverage):
+    show_form(m); print()
+</code></pre>
+<pre><code class="language-text">OntologyDraft
+   • classes: list[DraftClass]
+   • object_properties: list[DraftObjectProperty]
+   • datatype_properties: list[DraftDatatypeProperty]
+   • question_coverage: list[QuestionCoverage]   # One entry per competency question; empty list if no questions were given
+   • design_notes: str   # Short notes on key modeling choices and trade-offs
+
+DraftClass
+   • name: str   # UpperCamelCase class name, singular, e.g. 'Supplier'
+   • parent: str | None   # Name of the single parent class defined in this draft, or null
+   • description: str
+
+DraftObjectProperty
+   • name: str   # lowerCamelCase verb phrase, e.g. 'supplies'
+   • domain: str   # Class name the relationship starts from
+   • range: str   # Class name the relationship points to
+   • transitive: bool
+   • functional: bool   # True if each subject can have at most one value
+   • description: str
+
+DraftDatatypeProperty
+   • name: str   # lowerCamelCase attribute name, e.g. 'leadTimeDays'
+   • domain: str   # Class name the attribute belongs to
+   • datatype: Literal['string', 'integer', 'decimal', 'date', 'boolean']
+   • description: str
+
+QuestionCoverage
+   • question: str
+   • terms_used: list[str]   # Names of classes/properties from this draft needed to answer it
+   • answerable: bool
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> The answer is a form with 5 sections: <code>classes</code>, <code>object_properties</code> (relationships), <code>datatype_properties</code> (attributes),
+<code>question_coverage</code> (Claude says which terms answer each question) and <code>design_notes</code> (Claude explains its choices).
+<strong>Notice what is <em>missing</em>:</strong> there is no field for disjoint classes, inverse properties or property chains.
+So Claude <em>cannot</em> propose those, however good its idea. <strong>Whoever designs the form decides what the LLM is allowed to say.</strong></p>
+</blockquote>
+<hr>
+<h2>Step 3 — Look at the exact prompt sent to Claude</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Print the two parts of the message: the <em>system prompt</em> (Claude’s role and rules) and the <em>user message</em> (the task plus our inputs).</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python assembles it (<code>build_prompt()</code>), from the files in Step 1.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>To understand an LLM’s answer you must know exactly what it saw. Nothing else goes in, and <strong>our hand-built ontology is NOT included</strong>: this is a blind test.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>story + questions → one prompt text</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph.drafting import SYSTEM, build_prompt
+
+print(&quot;=== SYSTEM PROMPT (Claude's role and ground rules) ===&quot;)
+print(SYSTEM)
+print(&quot;\n=== USER MESSAGE for the 'both' variant (first 600 + last 900 characters) ===&quot;)
+prompt = build_prompt(&quot;both&quot;)
+print(prompt[:600], &quot;\n   [... rest of the story ...]\n&quot;, prompt[-900:])
+</code></pre>
+<pre><code class="language-text">=== SYSTEM PROMPT (Claude's role and ground rules) ===
+You are an experienced ontology engineer. You design small, clean OWL ontologies.
+Principles:
+- Model only what the inputs need. Prefer fewer, well-chosen terms over many.
+- Classes are types of things (UpperCamelCase, singular). Do not create classes for individual things
+  (e.g. a specific company or product) - those are data, not schema.
+- Each class has at most one parent, and the parent must be a class in your draft.
+- Every property's domain and range must be classes in your draft.
+- If a relationship needs its own attributes (e.g. a value that depends on two things), model it as a class.
+
+=== USER MESSAGE for the 'both' variant (first 600 + last 900 characters) ===
+Design an OWL ontology for this domain.
+
+&lt;domain_description&gt;
+# Acme Bikes — supply chain overview (fictional)
+
+Acme Bikes is a manufacturer of electric bicycles. Its flagship product, the E-Bike X1 (SKU EB-X1),
+is assembled at the Acme plant in Lyon, France. A second, smaller plant in Porto, Portugal builds
+the City C2 commuter bike. Finished bikes are stored at Acme's central warehouse in Mâcon, France,
+before they are picked up by Velo Distribution, a distributor that sells them to bike shops across
+Western Europe.
+
+Each E-Bike X1 is built from a battery pack (BP-500), an aluminium frame (F 
+   [... rest of the story ...]
+ currently in transit. Shipment SH-1043 carried 500 FR-AL7 frames from Ferro Frames' plant in
+Brescia to Lyon and was delivered on 10 March 2026. The Lyon plant also keeps a small buffer
+stock of cells on site.
+
+&lt;/domain_description&gt;
+
+The ontology must make these competency questions answerable:
+&lt;competency_questions&gt;
+1. Which suppliers provide parts used, directly or indirectly, in the E-Bike X1?
+2. Which products are at risk if VoltCells stops delivering?
+3. What is the lead time of each part in the E-Bike X1, and which is the longest?
+4. Which parts have only one supplier (single-source risk)?
+5. Which warehouses store Li-ion cells, and in which city are they?
+6. Which shipments are in transit to the Lyon plant, and what do they carry?
+7. Which facilities does Acme Bikes operate, and in which countries?
+8. Which shipments left a facility in Poland in March 2026?
+&lt;/competency_questions&gt;
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> The system prompt sets the role (“ontology engineer”) and a few modeling principles, e.g. <em>“companies are data, not classes”</em>
+and <em>“if a relationship needs its own attributes, make it a class”</em>. The user message wraps our inputs in tags
+(<code>&lt;domain_description&gt;</code>, <code>&lt;competency_questions&gt;</code>) so Claude can tell instructions from data.</p>
+</blockquote>
+<hr>
+<h2>Step 4 — Ask Claude for a draft</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Send the prompt and receive Claude’s filled-in form.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🤖 Claude designs the ontology. 🐍 <code>llm.parse()</code> sends the request and checks the answer against the form.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>This is the LLM’s actual design work: reading the domain and choosing classes, relationships and attributes.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>prompt → <code>OntologyDraft</code> object (also saved as <code>data/drafts/draft_both.json</code>)</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph.drafting import draft_ontology
+
+draft = draft_ontology(&quot;both&quot;)      # cached; use force=True to ask Claude again
+
+print(f&quot;Claude proposed {len(draft.classes)} classes, {len(draft.object_properties)} relationships, &quot;
+      f&quot;{len(draft.datatype_properties)} attributes.\n&quot;)
+print(&quot;A sample of the raw answer (first 3 entries of each list):\n&quot;)
+print(draft.model_dump_json(indent=2, include={
+    &quot;classes&quot;: {0, 1, 2}, &quot;object_properties&quot;: {0, 1, 2}, &quot;datatype_properties&quot;: {0, 1, 2}}))
+</code></pre>
+<pre><code class="language-text">Claude proposed 16 classes, 16 relationships, 16 attributes.
+
+A sample of the raw answer (first 3 entries of each list):
+
+{
+  &quot;classes&quot;: [
+    {
+      &quot;name&quot;: &quot;Organization&quot;,
+      &quot;parent&quot;: null,
+      &quot;description&quot;: &quot;A company or other legal entity taking part in the supply chain.&quot;
+    },
+    {
+      &quot;name&quot;: &quot;Manufacturer&quot;,
+      &quot;parent&quot;: &quot;Organization&quot;,
+      &quot;description&quot;: &quot;An organization that builds finished products.&quot;
+    },
+    {
+      &quot;name&quot;: &quot;Supplier&quot;,
+      &quot;parent&quot;: &quot;Organization&quot;,
+      &quot;description&quot;: &quot;An organization that supplies parts under supply agreements.&quot;
+    }
+  ],
+  &quot;object_properties&quot;: [
+    {
+      &quot;name&quot;: &quot;hasComponent&quot;,
+      &quot;domain&quot;: &quot;Item&quot;,
+      &quot;range&quot;: &quot;Part&quot;,
+      &quot;transitive&quot;: true,
+      &quot;functional&quot;: false,
+      &quot;description&quot;: &quot;The item is built (directly, or indirectly via transitivity) from the part.&quot;
+    },
+    {
+      &quot;name&quot;: &quot;agreementSupplier&quot;,
+      &quot;domain&quot;: &quot;SupplyAgreement&quot;,
+      &quot;range&quot;: &quot;Supplier&quot;,
+      &quot;transitive&quot;: false,
+      &quot;functional&quot;: true,
+      &quot;description&quot;: &quot;The supplier bound by the agreement.&quot;
+    },
+    {
+      &quot;name&quot;: &quot;agreementBuyer&quot;,
+      &quot;domain&quot;: &quot;SupplyAgreement&quot;,
+      &quot;range&quot;: &quot;Organization&quot;,
+      &quot;transitive&quot;: false,
+      &quot;functional&quot;: true,
+      &quot;description&quot;: &quot;The organization buying under the agreement.&quot;
+    }
+  ],
+  &quot;datatype_properties&quot;: [
+    {
+      &quot;name&quot;: &quot;organizationName&quot;,
+      &quot;domain&quot;: &quot;Organization&quot;,
+      &quot;datatype&quot;: &quot;string&quot;,
+      &quot;description&quot;: &quot;Name of the organization.&quot;
+    },
+    {
+      &quot;name&quot;: &quot;facilityName&quot;,
+      &quot;domain&quot;: &quot;Facility&quot;,
+      &quot;datatype&quot;: &quot;string&quot;,
+      &quot;description&quot;: &quot;Name of the facility.&quot;
+    },
+    {
+      &quot;name&quot;: &quot;cityName&quot;,
+      &quot;domain&quot;: &quot;City&quot;,
+      &quot;datatype&quot;: &quot;string&quot;,
+      &quot;description&quot;: &quot;Name of the city.&quot;
+    }
+  ]
+}
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> This is Claude’s raw answer: plain data, exactly in the shape of the form. Each class has a name, a parent and a description;
+each relationship has a <code>domain</code> (where it starts) and <code>range</code> (where it points), plus two yes/no flags (<code>transitive</code>, <code>functional</code>).
+At this point it is <strong>just JSON</strong>, not yet an ontology.</p>
+</blockquote>
+<hr>
+<h2>Step 5 — Convert Claude’s answer into OWL</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Turn the JSON into OWL triples and save it as a Turtle file, the same format as our hand-built <code>supply_chain.ttl</code>.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python only (<code>draft_to_graph()</code>, <code>save_turtle()</code>). No LLM involved.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>The rest of our tools (loader, reasoner, Neo4j mapping) speak OWL. Code does the conversion, so the syntax is always correct.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td><code>OntologyDraft</code> → <code>data/drafts/draft_both.ttl</code></td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph.drafting import save_turtle
+
+path = save_turtle(draft, &quot;both&quot;)
+turtle = path.read_text(encoding=&quot;utf-8&quot;)
+print(f&quot;Wrote {path.name} ({len(turtle.splitlines())} lines). Two entries from it:\n&quot;)
+blocks = turtle.split(&quot;\n\n&quot;)
+for b in blocks:
+    if b.startswith(&quot;d:SupplyAgreement a&quot;) or b.startswith(&quot;d:agreementPart a&quot;):
+        print(b, &quot;\n&quot;)
+</code></pre>
+<pre><code class="language-text">Wrote draft_both.ttl (231 lines). Two entries from it:
+
+d:agreementPart a owl:FunctionalProperty,
+        owl:ObjectProperty ;
+    rdfs:comment &quot;The part covered by the agreement.&quot; ;
+    rdfs:domain d:SupplyAgreement ;
+    rdfs:range d:Part . 
+
+d:SupplyAgreement a owl:Class ;
+    rdfs:comment &quot;Agreement under which a supplier supplies a specific part to a buyer, carrying agreement-specific attributes such as lead time.&quot; . 
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> The same building blocks as Ontology experiment: <code>a owl:Class</code>, <code>rdfs:subClassOf</code>, <code>rdfs:domain</code>, <code>rdfs:range</code>, <code>owl:FunctionalProperty</code>.
+The <code>d:</code> prefix marks these as <em>draft</em> terms, so they can’t be confused with our official <code>sc:</code> terms.</p>
+</blockquote>
+<hr>
+<h2>Step 6 — Check the draft for internal mistakes</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Verify that every name Claude <em>uses</em> (as a parent, domain, range, or in a question answer) is a name it actually <em>defined</em>.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python (<code>dangling_references()</code>).</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>The form guarantees the <em>shape</em> of the answer, not its <em>meaning</em>. Claude could write <code>range: &quot;Component&quot;</code> without ever defining a <code>Component</code> class. Never trust LLM output without a check in code.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>draft → list of problems (hopefully empty)</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph.drafting import dangling_references
+
+problems = dangling_references(draft)
+print(&quot;Problems found:&quot;, problems if problems else &quot;none, every referenced name is defined&quot;)
+</code></pre>
+<pre><code class="language-text">Problems found: none, every referenced name is defined
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> No dangling references this time, but the check stays: the next run might differ. This pattern, where the <strong>LLM proposes and code verifies</strong>,
+returns in every later experiment.</p>
+</blockquote>
+<hr>
+<h2>Step 7 — Look at the draft as an ontology</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Load the Turtle file with the <strong>same loader we used in the ontology experiment</strong>, and print its class tree and relationships.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python (<code>load_ontology()</code>, reused from the ontology experiment).</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Once converted to OWL, an LLM-made ontology is just another ontology. Our tools treat it exactly like the hand-built one.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td><code>draft_both.ttl</code> → class tree + relationship list</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph.ontology import load_ontology, print_class_tree
+from myontograph.drafting import DRAFT_DIR
+
+draft_onto = load_ontology(DRAFT_DIR / &quot;draft_both.ttl&quot;)
+print(&quot;CLASS TREE&quot;)
+print_class_tree(draft_onto)
+print(&quot;\nRELATIONSHIPS   (start)-[name]-&gt;(end)&quot;)
+for p in sorted(draft_onto.object_properties, key=lambda p: p.name):
+    print(f&quot;  ({p.domain})-[{p.name}]-&gt;({p.range})  {', '.join(p.characteristics)}&quot;)
+</code></pre>
+<pre><code class="language-text">CLASS TREE
+Certification
+City
+Country
+Facility
+    └─ Plant
+    └─ Warehouse
+Item
+    └─ Part
+    └─ Product
+Organization
+    └─ Carrier
+    └─ Distributor
+    └─ Manufacturer
+    └─ Supplier
+Shipment
+SupplyAgreement
+
+RELATIONSHIPS   (start)-[name]-&gt;(end)
+  (SupplyAgreement)-[agreementBuyer]-&gt;(Organization)  Functional
+  (SupplyAgreement)-[agreementPart]-&gt;(Part)  Functional
+  (SupplyAgreement)-[agreementSupplier]-&gt;(Supplier)  Functional
+  (Shipment)-[carriedBy]-&gt;(Carrier)  
+  (Shipment)-[carriesItem]-&gt;(Item)  Functional
+  (City)-[cityInCountry]-&gt;(Country)  Functional
+  (Distributor)-[distributes]-&gt;(Product)  
+  (Facility)-[facilityLocatedIn]-&gt;(City)  Functional
+  (Item)-[hasComponent]-&gt;(Part)  Transitive
+  (Organization)-[holdsCertification]-&gt;(Certification)  
+  (Facility)-[operatedBy]-&gt;(Organization)  Functional
+  (Organization)-[organizationBasedIn]-&gt;(City)  
+  (Plant)-[producesItem]-&gt;(Item)  
+  (Shipment)-[shipmentDestination]-&gt;(Facility)  Functional
+  (Shipment)-[shipmentOrigin]-&gt;(Facility)  Functional
+  (Facility)-[storesItem]-&gt;(Item)  
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Compare it with our hand-built tree. Familiar: <code>Organization &gt; Supplier / Manufacturer</code>, <code>Item &gt; Part / Product</code>,
+<code>Facility &gt; Plant / Warehouse</code>, and <strong>a <code>SupplyAgreement</code> class, the same design you chose in decision 1</strong>.
+New: <code>City</code> and <code>Country</code> instead of <code>Location</code>, plus <code>Carrier</code>, <code>Distributor</code> and <code>Certification</code> (from the story).
+Also note <code>carriesItem</code> is <em>Functional</em>: a shipment carries one kind of item. We’ll come back to that.</p>
+</blockquote>
+<hr>
+<h2>Step 8 — Repeat with different inputs (the experiment)</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Ask Claude two more times: once with <strong>only the story</strong>, once with <strong>only the questions</strong>.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🤖 Claude (2 more drafts). 🐍 Python repeats steps 5 and 6 for each.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>To learn <em>what each input contributes</em>. This is why we chose “both” in decision 3. Now we can see it.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>3 variants → 3 drafts</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">VARIANTS = [&quot;story&quot;, &quot;questions&quot;, &quot;both&quot;]
+drafts = {v: draft_ontology(v) for v in VARIANTS}
+for v in VARIANTS:
+    save_turtle(drafts[v], v)
+
+for v in VARIANTS:
+    d = drafts[v]
+    print(f&quot;=== {v.upper()}: {len(d.classes)} classes, {len(d.object_properties)} relationships, &quot;
+          f&quot;{len(d.datatype_properties)} attributes   (problems: {len(dangling_references(d))})&quot;)
+    print(&quot;   classes:&quot;, &quot;, &quot;.join(c.name for c in d.classes), &quot;\n&quot;)
+</code></pre>
+<pre><code class="language-text">=== STORY: 17 classes, 18 relationships, 17 attributes   (problems: 0)
+   classes: Organization, Manufacturer, Supplier, Distributor, Retailer, FreightCarrier, Location, Facility, Plant, Warehouse, Product, FinishedProduct, Component, BillOfMaterialsLine, SupplyAgreement, Certification, Shipment 
+
+=== QUESTIONS: 12 classes, 10 relationships, 8 attributes   (problems: 0)
+   classes: Company, Supplier, Item, Product, Part, SupplyOffer, Facility, Warehouse, Plant, City, Country, Shipment 
+
+=== BOTH: 16 classes, 16 relationships, 16 attributes   (problems: 0)
+   classes: Organization, Manufacturer, Supplier, Distributor, Carrier, Facility, Plant, Warehouse, City, Country, Item, Product, Part, SupplyAgreement, Certification, Shipment 
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> <strong>Story only</strong> → the biggest design. Without questions, everything mentioned seems important: <code>Retailer</code>, <code>FreightCarrier</code>,
+<code>Certification</code>, <code>BillOfMaterialsLine</code> (for “forty cells per pack”).
+<strong>Questions only</strong> → the smallest, most focused design. It contains only what the 8 questions need (it even drops things like <code>sku</code>).
+It also normalized locations into <code>City</code> → <code>Country</code> because two questions ask about cities and countries.
+<strong>Both</strong> → the question-driven core plus some context from the story.
+<strong>Lesson: the competency questions control the <em>scope</em>. The story adds <em>richness</em>.</strong></p>
+</blockquote>
+<hr>
+<h2>Step 9 — Compare names with our ontology, and see why that fails</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Count how many term names in each draft are <em>exactly</em> the same as in our hand-built ontology.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python (<code>exact_overlap()</code>).</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>The obvious way to compare two ontologies is by name. We try it first to see its limits.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>draft + our ontology → number of identical names</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph.drafting import exact_overlap
+
+from myontograph.ontology import V01_DIR
+reference = load_ontology(V01_DIR / &quot;supply_chain.ttl&quot;)   # our hand-built ontology, version 0.1 (31 terms)
+for v in VARIANTS:
+    same = exact_overlap(drafts[v], reference)
+    print(f&quot;{v:&lt;10} {len(same):&gt;2} identical names: {', '.join(sorted(same))}&quot;)
+
+print(&quot;\nSame meaning, different name, missed by exact matching:&quot;)
+for ours, theirs in [(&quot;shipsFrom&quot;, &quot;shipmentOrigin&quot;), (&quot;carries&quot;, &quot;carriesItem&quot;), (&quot;name&quot;, &quot;organizationName&quot;), (&quot;operates&quot;, &quot;operatedBy&quot;)]:
+    print(f&quot;   our '{ours}'  vs  draft '{theirs}'&quot;)
+</code></pre>
+<pre><code class="language-text">story      15 identical names: Facility, Location, Manufacturer, Organization, Plant, Product, Shipment, Supplier, SupplyAgreement, Warehouse, hasComponent, leadTimeDays, locatedIn, sku, stores
+questions  13 identical names: Country, Facility, Item, Part, Plant, Product, Shipment, Supplier, Warehouse, hasComponent, leadTimeDays, locatedIn, stores
+both       15 identical names: Country, Facility, Item, Manufacturer, Organization, Part, Plant, Product, Shipment, Supplier, SupplyAgreement, Warehouse, hasComponent, leadTimeDays, sku
+
+Same meaning, different name, missed by exact matching:
+   our 'shipsFrom'  vs  draft 'shipmentOrigin'
+   our 'carries'  vs  draft 'carriesItem'
+   our 'name'  vs  draft 'organizationName'
+   our 'operates'  vs  draft 'operatedBy'
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Only about half of the names match exactly, yet many others clearly <em>mean</em> the same thing. Exact matching
+makes the drafts look worse than they are. We need to compare <strong>meanings</strong>, which is a language task, so we hand it to the LLM.</p>
+</blockquote>
+<hr>
+<h2>Step 10 — Let Claude match terms by meaning (alignment)</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>For each of our 31 terms, a second Claude call finds the closest draft term and labels the relationship between them.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🤖 Claude (one call per draft, <code>align()</code>). 🐍 Python builds the prompt and prints the result.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Ontology matching is a classic, hard problem; LLMs are good at it because it’s about meaning. (In real projects this is also how you merge two companies’ data models.)</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>our terms + draft terms → one match per term</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph.drafting import align
+
+alignments = {v: align(drafts[v], reference, v) for v in VARIANTS}
+
+legend = {&quot;equivalent&quot;: &quot;=  same meaning&quot;, &quot;draft_is_broader&quot;: &quot;⊃  draft's term is more general&quot;,
+          &quot;draft_is_narrower&quot;: &quot;⊂  draft's term is more specific&quot;, &quot;related&quot;: &quot;~  related, not the same&quot;,
+          &quot;none&quot;: &quot;✗  nothing similar&quot;}
+print(&quot;Legend:&quot;, *legend.values(), sep=&quot;\n   &quot;)
+print(&quot;\nOUR TERM          DRAFT ('both')        NOTE&quot;)
+for m in sorted(alignments[&quot;both&quot;].matches, key=lambda m: (m.relation == &quot;equivalent&quot;, m.reference_term)):
+    print(f&quot;  {m.reference_term:&lt;16}{legend[m.relation][0]} {m.draft_term or '-':&lt;22}{m.note}&quot;)
+</code></pre>
+<pre><code class="language-text">Legend:
+   =  same meaning
+   ⊃  draft's term is more general
+   ⊂  draft's term is more specific
+   ~  related, not the same
+   ✗  nothing similar
+
+OUR TERM          DRAFT ('both')        NOTE
+  Location        ⊂ City                  Draft models location as City (with Country), a more specific notion.
+  country         ~ cityInCountry         Draft reifies country as a class linked from City rather than a literal on Location.
+  hasAgreement    ~ agreementSupplier     Inverse direction: draft links agreement to supplier.
+  locatedIn       ⊂ facilityLocatedIn     Draft range is City rather than general Location.
+  manufactures    ~ producesItem          Draft relates Plant to Item rather than Manufacturer to Product.
+  name            ⊂ organizationName      Draft splits generic name into per-class name properties.
+  operates        ~ operatedBy            Inverse direction of the same relation.
+  stores          ⊃ storesItem            Draft domain is any Facility, not only Warehouse.
+  suppliedBy      ~ agreementSupplier     Draft links agreements to suppliers; reference property has unspecified domain/range.
+  supplies        ✗ -                     Draft only captures supply indirectly via SupplyAgreement.
+  Facility        = Facility              
+  Item            = Item                  
+  Manufacturer    = Manufacturer          
+  Organization    = Organization          
+  Part            = Part                  
+  Plant           = Plant                 
+  Product         = Product               
+  Shipment        = Shipment              
+  Supplier        = Supplier              
+  SupplyAgreement = SupplyAgreement       
+  Warehouse       = Warehouse             
+  carries         = carriesItem           
+  coversPart      = agreementPart         
+  hasComponent    = hasComponent          
+  leadTimeDays    = leadTimeDays          
+  quantity        = carriedQuantity       
+  shipDate        = departureDate         
+  shipsFrom       = shipmentOrigin        
+  shipsTo         = shipmentDestination   
+  sku             = sku                   
+  status          = shipmentStatus        
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Most of our terms have an equivalent (<code>=</code>) in the draft even when the name differs (<code>shipsFrom = shipmentOrigin</code>).
+The interesting rows are at the top:
+<code>operates ~ operatedBy</code> (<strong>same link, opposite direction</strong>), <code>Location ⊂ City</code> (draft is more specific),
+and <code>supplies ✗</code> (the draft has no direct supplier→part link: it only goes through <code>SupplyAgreement</code>, because the form had
+no way to express our property-chain shortcut; see Step 2).</p>
+</blockquote>
+<hr>
+<h2>Step 11 — Compare all three variants in one table</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Put the numbers for the three drafts side by side.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python (<code>summarize()</code>).</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>To see the effect of each input at a glance.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>3 drafts + 3 alignments → one table</td>
+</tr>
+</tbody>
+</table>
+<p><strong>How to read each row:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Row</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>classes / object props / datatype props</td>
+<td>Size of the draft (types of things / relationships / attributes)</td>
+</tr>
+<tr>
+<td>exact name matches</td>
+<td>Draft terms whose name is identical to one of ours (Step 9)</td>
+</tr>
+<tr>
+<td>reference terms covered (by meaning)</td>
+<td>How many of our 31 terms the draft has an equivalent, broader or narrower match for (Step 10)</td>
+</tr>
+<tr>
+<td>draft terms not in reference</td>
+<td>Ideas the draft has that we don’t, e.g. <code>Certification</code></td>
+</tr>
+<tr>
+<td>questions claimed answerable</td>
+<td><strong>Claude’s own claim</strong> that its design answers each question (not yet proven!)</td>
+</tr>
+<tr>
+<td>dangling references</td>
+<td>Names used but never defined (Step 6)</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph.drafting import summarize
+
+rows = {v: summarize(drafts[v], reference, alignments[v]) for v in VARIANTS}
+print(f&quot;{'':&lt;40}&quot; + &quot;&quot;.join(f&quot;{v:&gt;12}&quot; for v in VARIANTS))
+print(&quot;-&quot; * 76)
+for metric in rows[&quot;both&quot;]:
+    print(f&quot;{metric:&lt;40}&quot; + &quot;&quot;.join(f&quot;{str(rows[v][metric]):&gt;12}&quot; for v in VARIANTS))
+</code></pre>
+<pre><code class="language-text">                                               story   questions        both
+----------------------------------------------------------------------------
+classes                                           17          12          16
+object props                                      18          10          16
+datatype props                                    17           8          16
+exact name matches                                15          13          15
+reference terms covered (by meaning)           26/31       22/31       25/31
+draft terms not in reference                      23           5          19
+questions claimed answerable                     n/a         8/8         8/8
+dangling references                                0           0           0
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Story-only covers the most of our terms but also adds the most extras (23). Questions-only adds almost nothing extra (5)
+but misses more of our terms. Both lands in between. There’s no “winner”: <strong>it’s a trade-off between focus and completeness</strong>,
+and <em>you</em> choose what the graph is for.</p>
+</blockquote>
+<hr>
+<h2>Step 12 — Check the competency-question coverage</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Show, for each question, which draft terms Claude says are needed to answer it.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🤖 Claude made the claim (in Step 4). 🐍 Python verified the named terms exist (Step 6).</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>This is how we judge whether an ontology is <em>fit for purpose</em>. But it’s only a claim: the real proof is running queries on real data (the question-answering experiment).</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>draft → per-question list of terms</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">for qc in drafts[&quot;both&quot;].question_coverage:
+    print(f&quot;{'✓' if qc.answerable else '✗'} {qc.question}&quot;)
+    print(f&quot;     needs: {', '.join(qc.terms_used)}&quot;)
+</code></pre>
+<pre><code class="language-text">✓ Which suppliers provide parts used, directly or indirectly, in the E-Bike X1?
+     needs: Product, hasComponent, SupplyAgreement, agreementPart, agreementSupplier, Supplier, sku
+✓ Which products are at risk if VoltCells stops delivering?
+     needs: Supplier, organizationName, agreementSupplier, agreementPart, SupplyAgreement, hasComponent, Product
+✓ What is the lead time of each part in the E-Bike X1, and which is the longest?
+     needs: hasComponent, SupplyAgreement, agreementPart, leadTimeDays, Part
+✓ Which parts have only one supplier (single-source risk)?
+     needs: Part, SupplyAgreement, agreementPart, agreementSupplier
+✓ Which warehouses store Li-ion cells, and in which city are they?
+     needs: Warehouse, storesItem, itemCategory, facilityLocatedIn, cityName
+✓ Which shipments are in transit to the Lyon plant, and what do they carry?
+     needs: Shipment, shipmentStatus, shipmentDestination, Plant, carriesItem, carriedQuantity
+✓ Which facilities does Acme Bikes operate, and in which countries?
+     needs: Facility, operatedBy, facilityLocatedIn, cityInCountry, Country, countryName
+✓ Which shipments left a facility in Poland in March 2026?
+     needs: Shipment, shipmentOrigin, facilityLocatedIn, cityInCountry, countryName, departureDate
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Read CQ8 (<em>shipments that left a facility in Poland</em>): the path is <code>Shipment → shipmentOrigin → Facility → facilityLocatedIn → City → cityInCountry → Country</code>. That’s a walk through the graph. In our hand-built ontology, country is just a text attribute on
+<code>Location</code>, so the same question would need text matching. That’s a concrete reason to consider the draft’s <code>City → Country</code> design.</p>
+</blockquote>
+<hr>
+<h2>What this experiment taught us</h2>
+<table>
+<thead>
+<tr>
+<th>What we saw</th>
+<th>Step</th>
+<th>Lesson</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Claude fills a form; our code writes the OWL</td>
+<td>2, 5</td>
+<td>Structured output gives reliable <em>syntax</em>. The form also limits what the LLM can propose.</td>
+</tr>
+<tr>
+<td>We checked the references in code</td>
+<td>6</td>
+<td><strong>LLM proposes, code verifies.</strong> This pattern returns in every experiment.</td>
+</tr>
+<tr>
+<td>All drafts invented a <code>SupplyAgreement</code>-like class</td>
+<td>7, 8</td>
+<td>Confirms decision 1. LLMs know standard modeling patterns.</td>
+</tr>
+<tr>
+<td>Questions-only = focused, story-only = broad</td>
+<td>8, 11</td>
+<td><strong>Competency questions set the scope.</strong></td>
+</tr>
+<tr>
+<td>Exact names matched only about half</td>
+<td>9</td>
+<td>Ontologies are compared by meaning, a task LLMs do well.</td>
+</tr>
+<tr>
+<td><code>operates</code> vs <code>operatedBy</code>, <code>name</code> vs <code>organizationName</code></td>
+<td>10</td>
+<td>Many choices are <em>conventions</em>. We need a naming style guide.</td>
+</tr>
+<tr>
+<td>Claude says “8/8 answerable”</td>
+<td>12</td>
+<td>A claim, not proof. Real queries will test it (the question-answering experiment).</td>
+</tr>
+<tr>
+<td>The draft gives a shipment one item + quantity</td>
+<td>7</td>
+<td><strong>It exposed a flaw in our ontology</strong> (see decision a below).</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The big picture:</strong> the LLM is a fast, knowledgeable <em>proposer and reviewer</em>. 🧑 <strong>You</strong> stay the decision maker,
+because only you know what the graph is for.</p>
+<hr>
+<h2>🎯 Key takeaways: patterns to reuse</h2>
+<p>The table above is <em>what happened</em>. These are the lessons to carry into your own projects.</p>
+<p><strong>1. The LLM proposes; code verifies.</strong></p>
+<ul>
+<li><strong>Do:</strong> after every LLM call, run deterministic checks before using the result (here: <code>dangling_references()</code>).</li>
+<li><strong>Why:</strong> structured output guarantees the <em>shape</em> of an answer, never its <em>consistency</em>. A range of <code>&quot;Component&quot;</code> with no <code>Component</code> class passes every schema.</li>
+<li><strong>Watch out:</strong> “it worked on this run” proves nothing about the next one. Keep the check even when it finds nothing (Step 6).</li>
+</ul>
+<p><strong>2. The LLM fills a form; code writes the formal syntax.</strong></p>
+<ul>
+<li><strong>Do:</strong> never let an LLM write OWL, SQL DDL, Cypher schema or any strict format directly. Have it fill a typed structure (Pydantic → JSON Schema), and generate the syntax in code.</li>
+<li><strong>Why:</strong> the LLM is good at <em>meaning</em> (what to model), code is good at <em>form</em> (valid output every time). The JSON in between can be cached, diffed and checked.</li>
+<li><strong>Watch out:</strong> <strong>the form is also a ceiling.</strong> Anything without a field can’t be proposed (no property chains here, so <code>supplies</code> was missing in Step 10). Design the form deliberately.</li>
+</ul>
+<p><strong>3. Competency questions set the scope; context adds richness.</strong></p>
+<ul>
+<li><strong>Do:</strong> write the questions the graph must answer <em>before</em> designing the ontology, and give the LLM both the questions and the domain description.</li>
+<li><strong>Why:</strong> Step 8: story-only drafts were broad (certifications, carriers, BOM lines nobody asked about); questions-only drafts were focused but thin.</li>
+<li><strong>Rule of thumb:</strong> <em>to add a term, first add a question that needs it.</em> No question, no term.</li>
+</ul>
+<p><strong>4. Compare models by meaning, not by spelling.</strong></p>
+<ul>
+<li><strong>Do:</strong> when comparing or merging two schemas, match terms with an LLM and typed match relations (equivalent / broader / narrower / related), and review the non-equivalent ones.</li>
+<li><strong>Why:</strong> exact names matched only about half the terms (Step 9), yet most had a clear equivalent (<code>shipsFrom</code> = <code>shipmentOrigin</code>).</li>
+<li><strong>Watch out:</strong> the interesting findings are in the <em>non-equivalent</em> rows: opposite direction (<code>operates</code> vs <code>operatedBy</code>), different granularity (<code>Location</code> vs <code>City</code>).</li>
+</ul>
+<p><strong>5. Treat LLM output as a proposal for a human decision, and version the result.</strong></p>
+<ul>
+<li><strong>Do:</strong> use the draft as a reviewer would: look for what it found that you missed (here: the shipment quantity flaw), decide explicitly, and record changes in a changelog and a new ontology version.</li>
+<li><strong>Why:</strong> the LLM doesn’t know what the graph is <em>for</em>; you do. It’s a fast, knowledgeable proposer, not the owner.</li>
+<li><strong>Watch out:</strong> a “claim” isn’t proof. “8/8 questions answerable” (Step 12) is only tested when real queries run (the question-answering experiment).</li>
+</ul>
+<p><strong>6. Save every LLM answer as an artifact.</strong></p>
+<ul>
+<li><strong>Do:</strong> cache answers to files (<code>data/drafts/</code>), reuse them by default, and re-ask only on purpose (<code>force=True</code>).</li>
+<li><strong>Why:</strong> LLM answers vary between runs. Saved answers make results reproducible, free to re-run, and reviewable in git.</li>
+</ul>
+<blockquote>
+<p><strong>In one line:</strong> use the LLM where judgment about <em>meaning</em> is needed, wrap it in a typed form, check it with code, and keep a human as the decision maker.</p>
+</blockquote>
+<hr>
+<h2>🧭 Decisions taken</h2>
+<p>What was merged from the LLM drafts into the official ontology. The result is <strong>v0.2</strong> (see <code>ontology/CHANGELOG.md</code>).</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Proposal</th>
+<th>Choice</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>a</td>
+<td>Shipment quantity: a shipment <code>carries</code> many items but has one <code>quantity</code></td>
+<td><strong>Merged:</strong> a shipment carries one item type (<code>carries</code> becomes functional)</td>
+<td>The draft exposed the flaw: with several items, nobody knows which item the quantity belongs to</td>
+</tr>
+<tr>
+<td>b</td>
+<td><code>City</code> → <code>Country</code> instead of <code>Location</code> with a country text</td>
+<td><strong>Merged</strong></td>
+<td>CQ7 and CQ8 become graph walks instead of text matching</td>
+</tr>
+<tr>
+<td>c</td>
+<td><code>Distributor</code>, <code>Carrier</code></td>
+<td>Not added</td>
+<td>No competency question needs them</td>
+</tr>
+<tr>
+<td>d</td>
+<td><code>Certification</code></td>
+<td>Not added</td>
+<td>Same: no question needs it</td>
+</tr>
+<tr>
+<td>e</td>
+<td>Bill-of-materials lines with quantities</td>
+<td>Not added</td>
+<td>It would break the simple transitive <code>hasComponent</code></td>
+</tr>
+<tr>
+<td>f</td>
+<td>Naming style (<code>operates</code> vs <code>operatedBy</code>, <code>name</code> vs <code>organizationName</code>)</td>
+<td>Keep ours: generic <code>name</code>, active verbs</td>
+<td>One consistent convention, written down as a style guide</td>
+</tr>
+</tbody>
+</table>
+<p>The rule behind them: <strong>only add what a question needs; to add something, first add the question.</strong></p>
+
+  </div>
+  
+    
+    
+      <nav class="series-nav" aria-label="LLMs, Ontologies and Knowledge Graphs">
+        <a class="series-prev" href="/ai/llm-ontology-graph/01-ontology-basics/"><span>Previous</span>The ontology: our contract</a>
+        <a class="series-next" href="/ai/llm-ontology-graph/03-ontology-guided-extraction/"><span>Next</span>The LLM extracts facts, guided by the ontology</a>
+      </nav>
+    
+  
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

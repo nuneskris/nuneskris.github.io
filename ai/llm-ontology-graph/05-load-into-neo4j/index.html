@@ -1,0 +1,1380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Load the validated facts into Neo4j — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/ai/" aria-current="page">AI</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/ai/">AI</a></p>
+    <h1>Load the validated facts into Neo4j</h1>
+    <p class="article-meta">
+      
+      
+      <time datetime="2026">December 15, 2026</time>
+    </p>
+    <p class="page-lead">We turn the validated RDF facts from the validation experiment into a **Neo4j property graph**, using mapping rules that are **generated from the ontology**, and then ask the graph some of our competency questions in Cypher.</p>
+  </header>
+  <div class="prose">
+    <blockquote>
+<p>💻 <strong>Code for this experiment:</strong> <a href="https://github.com/nuneskris/learnLLMOntoGraph/blob/main/notebooks/05_load_into_neo4j.ipynb">the notebook</a> · <a href="https://github.com/nuneskris/learnLLMOntoGraph/blob/main/src/myontograph/graphdb.py"><code>graphdb.py</code></a> · <a href="https://github.com/nuneskris/learnLLMOntoGraph/tree/main/src/myontograph">all helper code</a> · <a href="https://github.com/nuneskris/learnLLMOntoGraph">the full project on GitHub</a></p>
+</blockquote>
+<h3>In one sentence</h3>
+<p>We turn the validated RDF facts from the validation experiment into a <strong>Neo4j property graph</strong>, using mapping rules that are <strong>generated from
+the ontology</strong>, and then ask the graph some of our competency questions in Cypher.</p>
+<h3>Why are we doing this?</h3>
+<p>RDF triples are great for <em>meaning</em> (ontology, reasoning, validation). A property graph is great for <em>using</em> the data:
+fast multi-hop queries, a readable query language (Cypher), visual exploration, and, in the question-answering experiment, an LLM that writes queries.
+The hard part is the <strong>translation between the two models</strong>, and that’s where most of our earlier decisions pay off.</p>
+<h3>Where we are in the project</h3>
+<pre><code> Hand-built  →  LLM drafts  →   LLM extracts →  Validate    →    Load into      →    Ask questions
+ ontology       ontology        facts           the facts        Neo4j               in plain English
+ (done)         (done)          (done)          (done)           (THIS NOTEBOOK)
+</code></pre>
+<h3>Who does what</h3>
+<table>
+<thead>
+<tr>
+<th>Icon</th>
+<th>Actor</th>
+<th>Role in this notebook</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>🧑</td>
+<td><strong>You</strong></td>
+<td>Made the mapping decisions (2, k, l, m, n); explore the graph in the browser</td>
+</tr>
+<tr>
+<td>🐍</td>
+<td><strong>Python code</strong> (<code>src/myontograph/graphdb.py</code>)</td>
+<td>Generates the mapping and the Cypher from the ontology; converts and sends the data</td>
+</tr>
+<tr>
+<td>🗄️</td>
+<td><strong>Neo4j</strong> (running in Docker)</td>
+<td>Stores the graph and answers Cypher queries</td>
+</tr>
+</tbody>
+</table>
+<p>No LLM in this experiment. It’s pure translation.</p>
+<h3>Words you’ll meet</h3>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Property graph</strong></td>
+<td>Neo4j’s model: <strong>nodes</strong> and <strong>relationships</strong>, both of which can carry <strong>properties</strong> (key–value pairs).</td>
+</tr>
+<tr>
+<td><strong>Label</strong></td>
+<td>A tag on a node, like <code>:Supplier</code>. A node can have several. Our OWL classes become labels.</td>
+</tr>
+<tr>
+<td><strong>Relationship type</strong></td>
+<td>The name of an edge, like <code>:SUPPLIES</code>. Our OWL object properties become relationship types.</td>
+</tr>
+<tr>
+<td><strong>Cypher</strong></td>
+<td>Neo4j’s query language. Patterns are drawn in ASCII: <code>(a:Supplier)-[:SUPPLIES]-&gt;(p:Part)</code>.</td>
+</tr>
+<tr>
+<td><strong><code>MERGE</code></strong></td>
+<td>“Create if it doesn’t exist yet”. Makes loading safe to repeat.</td>
+</tr>
+<tr>
+<td><strong>Constraint</strong></td>
+<td>A rule Neo4j enforces, e.g. <em>“no two <code>:Entity</code> nodes with the same <code>id</code>”</em>.</td>
+</tr>
+<tr>
+<td><strong>Materialize</strong></td>
+<td>Store a derived fact physically (vs. computing it each time it’s queried).</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>📌 <strong>Ontology version:</strong> v0.3 (current). <strong>Decisions applied in this experiment:</strong> labels = class + all ancestors + <code>:Entity</code> (2);
+<code>SupplyAgreement</code> stays a node (k); <code>SUPPLIES</code> is materialized, indirect components are computed by path queries (l);
+provenance stored as properties (m); only validated data is loaded (n).</p>
+<p>🐳 <strong>Needs Neo4j running:</strong> <code>docker compose up -d</code> in the project folder. Browser UI: <a href="http://localhost:7474">http://localhost:7474</a> (user <code>neo4j</code>, password from <code>.env</code>).</p>
+</blockquote>
+<hr>
+<h2>Before we start — the concepts behind <code>graphdb.py</code></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>The ideas that <code>src/myontograph/graphdb.py</code> is built on, one at a time, each with the step where you’ll see it in action.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Small offline examples. Neo4j isn’t needed for this section.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>The steps below show the load. These concepts explain <em>why the translation looks the way it does</em>: what each model can express, and where each OWL rule ends up when there’s no reasoner.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>the concepts → small examples</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Concept</th>
+<th>In one line</th>
+<th>Seen in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Two graph models</td>
+<td>RDF is a set of triples with global names; a property graph has nodes and relationships that carry properties.</td>
+<td>Steps 2, 3</td>
+</tr>
+<tr>
+<td>2</td>
+<td>The database doesn’t know the rules</td>
+<td>Neo4j enforces only the constraints you declare; the ontology’s rules must be applied before or during the load.</td>
+<td>Steps 4, 8</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Flattening the hierarchy into labels</td>
+<td>No subclasses in Neo4j, so each node carries every ancestor’s label.</td>
+<td>Steps 2, 8</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Where each OWL rule goes</td>
+<td>Every rule is either materialized at load, computed at query time, dropped, or checked before loading.</td>
+<td>Steps 2, 7, 9</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Node or relationship?</td>
+<td>A relationship with its own data and versions becomes a node.</td>
+<td>Steps 3, 10</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Provenance in a property graph</td>
+<td>Properties can’t carry metadata, so provenance needs companion properties (or nodes).</td>
+<td>Steps 3, 11</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Generated, safe, repeatable loading</td>
+<td>Cypher is generated from the ontology, names are checked, and every load rebuilds the same graph.</td>
+<td>Steps 4–6</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Queries that know about time</td>
+<td><code>validFrom</code> only helps when the query applies the “in force on date X” rule.</td>
+<td>Step 10</td>
+</tr>
+</tbody>
+</table>
+<h3>Concept 1 — Two graph models</h3>
+<p>Both are “graphs”, but they’re built differently:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>RDF (our ontology and validated facts)</th>
+<th>Property graph (Neo4j)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Unit</td>
+<td>a triple: subject – predicate – object</td>
+<td>a node or a relationship, each with key–value properties</td>
+</tr>
+<tr>
+<td>Names</td>
+<td>global IRIs (<code>ex:voltcells</code>)</td>
+<td>internal ids; we add our own <code>id</code> property</td>
+</tr>
+<tr>
+<td>An attribute</td>
+<td>one more triple, with a literal as object</td>
+<td>a property <em>on</em> the node</td>
+</tr>
+<tr>
+<td>Types</td>
+<td>any number of <code>rdf:type</code> triples</td>
+<td>any number of <strong>labels</strong></td>
+</tr>
+<tr>
+<td>Data about a link</td>
+<td>not directly: needs reification or RDF-star</td>
+<td>relationships can have properties</td>
+</tr>
+<tr>
+<td>Data about a <em>value</em></td>
+<td>possible (reification, RDF-star)</td>
+<td>not possible: properties can’t have properties</td>
+</tr>
+<tr>
+<td>Duplicate statements</td>
+<td>impossible: a graph is a <em>set</em> of triples</td>
+<td>possible: two identical relationships are two relationships (hence <code>MERGE</code>)</td>
+</tr>
+<tr>
+<td>Schema</td>
+<td>the ontology (rules with meaning)</td>
+<td>optional; a few constraints at most</td>
+</tr>
+</tbody>
+</table>
+<p>So the load is a <strong>translation between models</strong>, not a copy. Here is one entity in both forms:</p>
+<pre><code class="language-python">from rdflib import Graph
+from myontograph import graphdb as gdb
+from myontograph.ontology import load_ontology
+from myontograph.extraction import EX
+
+onto = load_ontology()            # v0.3
+g_valid = Graph().parse(gdb.VALIDATED_DIR / &quot;graph.ttl&quot;)
+print(&quot;AS RDF TRIPLES (one per fact):&quot;)
+for p, o in sorted(g_valid.predicate_objects(EX[&quot;lyon&quot;])):
+    print(f&quot;   ex:lyon  {p.n3(g_valid.namespace_manager):&lt;14} {o.n3(g_valid.namespace_manager)}&quot;)
+
+nodes_demo, rels_demo = gdb.load_validated(onto)
+lyon = next(n for n in nodes_demo if n[&quot;id&quot;] == &quot;lyon&quot;)
+print(&quot;\nAS A PROPERTY-GRAPH NODE (one object, labels + properties):&quot;)
+print(f&quot;   labels: :{':'.join(gdb.mapping(onto)['labels'][lyon['class']])}   properties: {lyon['props']}&quot;)
+print(&quot;   relationships:&quot;, [f&quot;-[:{r['type']}]-&gt;({r['to']})&quot; for r in rels_demo if r[&quot;from&quot;] == &quot;lyon&quot;])
+</code></pre>
+<pre><code class="language-text">AS RDF TRIPLES (one per fact):
+   ex:lyon  sc:inCountry   ex:france
+   ex:lyon  sc:name        &quot;Lyon&quot;^^xsd:string
+   ex:lyon  rdf:type       sc:City
+
+AS A PROPERTY-GRAPH NODE (one object, labels + properties):
+   labels: :Entity:City   properties: {'name': 'Lyon', 'sources': ['story']}
+   relationships: ['-[:IN_COUNTRY]-&gt;(france)']
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> In RDF, Lyon is a handful of separate statements (its type, its name, the country it’s in). In Neo4j the type becomes labels,
+the literal values become properties of one node, and only the links to other things (<code>IN_COUNTRY</code>) stay as edges.</p>
+</blockquote>
+<h3>Concept 2 — The database doesn’t know the rules</h3>
+<p>Neo4j is <strong>schema-optional</strong>: it accepts any label, relationship or property, and enforces only the <strong>constraints</strong> you declare
+(here just one: <code>id</code> is unique among <code>:Entity</code> nodes). It has no idea that <code>shipsTo</code> must point to a Facility, that <code>status</code> has one value,
+or that a Supplier is an Organization.</p>
+<p>That’s why the order of the whole project matters:</p>
+<pre><code>ontology rules ──► SHACL validation (validation experiment) ──► only valid facts ──► Neo4j (stores, doesn't check)
+</code></pre>
+<p>The rules are applied <em>before</em> the data enters the database. Anything loaded later by another route skips them, so the load is the only way in (decision n).</p>
+<h3>Concept 3 — Flattening the hierarchy into labels</h3>
+<p>OWL says <code>Supplier ⊆ Organization</code>, and a reasoner concludes that every supplier is an organization. Neo4j has no subclasses, so the hierarchy is
+<strong>materialized into labels</strong>: each node gets its own class, every ancestor class, and a shared <code>:Entity</code> label (decision 2).
+Then <code>MATCH (o:Organization)</code> finds suppliers too, without any reasoning at query time.</p>
+<p>The price: the labels are a <em>copy</em> of the hierarchy. Change the hierarchy in the ontology and the labels in the database are stale.
+That’s why the graph is always <strong>rebuilt</strong> from the ontology, never patched (Concept 7).</p>
+<h3>Concept 4 — Where each OWL rule goes</h3>
+<p>Without a reasoner, every OWL rule must find a new home. There are four options, and this project uses all of them:</p>
+<table>
+<thead>
+<tr>
+<th>OWL rule</th>
+<th>Option</th>
+<th>Here</th>
+<th>Why this option</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>subclass</td>
+<td><strong>materialize</strong> at load</td>
+<td>ancestor labels</td>
+<td>cheap, and every query benefits</td>
+</tr>
+<tr>
+<td>property chain (<code>supplies</code>)</td>
+<td><strong>materialize</strong> at load</td>
+<td><code>SUPPLIES</code> relationships with <code>derived=true</code>, <code>via</code>, <code>rule</code></td>
+<td>many questions need it; computing it once is simpler for queries</td>
+</tr>
+<tr>
+<td>transitive (<code>hasComponent</code>)</td>
+<td><strong>compute</strong> at query time</td>
+<td><code>-[:HAS_COMPONENT*1..]-&gt;</code></td>
+<td>storing every indirect link would multiply edges; Neo4j paths are fast</td>
+</tr>
+<tr>
+<td>inverse (<code>suppliedBy</code>)</td>
+<td><strong>drop</strong></td>
+<td>traverse <code>SUPPLIES</code> backwards</td>
+<td>a relationship can be followed in both directions</td>
+</tr>
+<tr>
+<td>domain, range, functional, disjoint</td>
+<td><strong>check before</strong> loading</td>
+<td>SHACL (validation experiment)</td>
+<td>the database can’t enforce them</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Materialize vs compute</strong> is the central trade-off:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Materialize (store the result)</th>
+<th>Compute (derive when asked)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Queries</td>
+<td>simpler and faster</td>
+<td>longer, do more work</td>
+</tr>
+<tr>
+<td>When the sources change</td>
+<td>must be recomputed, or it’s stale</td>
+<td>always current</td>
+</tr>
+<tr>
+<td>Explaining the result</td>
+<td>must store <em>why</em> (<code>via</code>, <code>rule</code>)</td>
+<td>the query itself is the explanation</td>
+</tr>
+</tbody>
+</table>
+<p><code>derived_cypher()</code> “compiles” a property chain into one Cypher statement. It works for chains of any length, not only our two-step one:</p>
+<pre><code class="language-python">print(gdb.derived_cypher(&quot;indirectlySupplies&quot;, [&quot;hasAgreement&quot;, &quot;coversPart&quot;, &quot;hasComponent&quot;]))
+</code></pre>
+<pre><code class="language-text">MATCH (x)-[:HAS_AGREEMENT]-&gt;(n1)-[:COVERS_PART]-&gt;(n2)-[:HAS_COMPONENT]-&gt;(y)
+WITH x, y, collect(DISTINCT n1.id) AS via
+MERGE (x)-[r:INDIRECTLY_SUPPLIES]-&gt;(y)
+SET r.derived = true, r.via = via, r.rule = 'hasAgreement o coversPart o hasComponent'
+RETURN count(r) AS created
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> A hypothetical three-step chain becomes a three-hop <code>MATCH</code> that creates the shortcut and records the rule and the path it came from.
+This is <strong>reasoning done by a query</strong>: the same rule as in OWL, run once by a different engine.</p>
+</blockquote>
+<h3>Concept 5 — Node or relationship?</h3>
+<p>A property graph <em>can</em> put data on a relationship: <code>(VoltCells)-[:SUPPLIES {leadTimeDays: 21}]-&gt;(Cell)</code>. So why is <code>SupplyAgreement</code> a node (decision k)?</p>
+<table>
+<thead>
+<tr>
+<th>Need</th>
+<th>Relationship with properties</th>
+<th>Node</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>attributes (lead time)</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td>several versions of the same supplier–part link (<code>validFrom</code>)</td>
+<td>awkward: parallel relationships, told apart only by their properties</td>
+<td>✓ one node per version</td>
+</tr>
+<tr>
+<td>links <em>from</em> the link (provenance, a contract document, a buyer)</td>
+<td>✗ relationships can’t point to relationships</td>
+<td>✓</td>
+</tr>
+<tr>
+<td>matches the ontology</td>
+<td>✗ the ontology has a class</td>
+<td>✓ one class = one node</td>
+</tr>
+</tbody>
+</table>
+<p>Rule of thumb: <strong>if a relationship needs its own identity, history, or links of its own, make it a node</strong> (the same modeling move as in the ontology experiment, takeaway 2).</p>
+<h3>Concept 6 — Provenance in a property graph</h3>
+<p>In RDF, provenance was kept <em>per fact</em> in a side index. In Neo4j:</p>
+<ul>
+<li>a <strong>relationship</strong> can carry it directly: <code>sources</code> and <code>evidence</code> lists on <code>HAS_AGREEMENT</code>, <code>STORES</code>, …;</li>
+<li>a <strong>node property</strong> can’t: there’s no way to say “this <code>leadTimeDays</code> value came from this quote”. So each attribute gets a <strong>companion property</strong>, <code>evidence_leadTimeDays</code>.</li>
+</ul>
+<p>The alternative is a <code>Document</code> node linked to everything it mentions (decision m, option 2). It’s better for questions about the documents themselves
+(“what did the email tell us?”), at the cost of more nodes and longer queries.</p>
+<h3>Concept 7 — Generated, safe, repeatable loading</h3>
+<p>Four practices make the load trustworthy:</p>
+<table>
+<thead>
+<tr>
+<th>Practice</th>
+<th>How</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Generated</strong></td>
+<td>node, relationship and derived-fact Cypher is built from the ontology</td>
+<td>a new class or property needs no code change</td>
+</tr>
+<tr>
+<td><strong>Batched</strong></td>
+<td><code>UNWIND $rows</code> sends all rows of one class in one request</td>
+<td>one round trip instead of one per node</td>
+</tr>
+<tr>
+<td><strong>Idempotent</strong></td>
+<td><code>MERGE</code> on the unique <code>id</code>, plus a uniqueness constraint</td>
+<td>running the same load twice gives the same graph, never duplicates</td>
+</tr>
+<tr>
+<td><strong>Rebuilt</strong></td>
+<td>every load starts from an empty database</td>
+<td>the graph always matches documents + ontology + decisions</td>
+</tr>
+</tbody>
+</table>
+<p>One safety detail. Values travel as <strong>parameters</strong> (<code>$rows</code>), which Neo4j never interprets as code. But labels and relationship types <strong>can’t</strong> be parameters,
+so they’re pasted into the Cypher text. <code>_safe()</code> therefore accepts only plain names, so a malicious or malformed class name can’t change the query:</p>
+<pre><code class="language-python">for name in (&quot;Supplier&quot;, &quot;HAS_COMPONENT&quot;, &quot;Supplier) DETACH DELETE (n&quot;):
+    try:
+        gdb._safe(name)
+        print(f&quot;accepted: {name}&quot;)
+    except ValueError as e:
+        print(f&quot;refused:  {e}&quot;)
+</code></pre>
+<pre><code class="language-text">accepted: Supplier
+accepted: HAS_COMPONENT
+refused:  unsafe label/type name: 'Supplier) DETACH DELETE (n'
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Ordinary names pass; a “name” that would smuggle a <code>DETACH DELETE</code> into the statement is refused before any Cypher is built.
+The names come from our own ontology, so this is a guard against mistakes as much as attacks. Any value pasted into query text needs one.</p>
+</blockquote>
+<h3>Concept 8 — Queries that know about time</h3>
+<p><code>validFrom</code> turns “the lead time” into “the lead time <strong>on a given date</strong>”. That’s a small version of <strong>temporal data modeling</strong>:
+facts have a period in which they’re true. The data alone doesn’t answer the question; the query must apply the rule:</p>
+<blockquote>
+<p><em>an agreement is in force on date X if it has no <code>validFrom</code>, or its <code>validFrom</code> ≤ X; among those, the most recent one wins.</em></p>
+</blockquote>
+<p>Step 10 shows the same graph giving 21 days in March and 28 days in April. The rule lives in the <strong>query</strong>, so every query writer must know it,
+including an LLM that writes queries (the question-answering experiment). That’s why the rule was later added to the ontology’s comment for <code>validFrom</code>.</p>
+<p>Now, the steps, where each concept is applied to the validated graph.</p>
+<hr>
+<h2>Step 1 — Connect to Neo4j</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Open a connection to the Neo4j database running in Docker, and print its version.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python (official <code>neo4j</code> driver) → 🗄️ Neo4j.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Everything after this writes to or reads from this database.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td><code>.env</code> settings → <code>driver</code> (a connection)</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph import graphdb as gdb
+from myontograph.ontology import load_ontology
+
+onto = load_ontology()            # v0.3
+driver = gdb.connect()            # reads NEO4J_URI / USER / PASSWORD from .env
+print(gdb.run(driver, &quot;CALL dbms.components() YIELD name, versions RETURN name, versions&quot;))
+</code></pre>
+<pre><code class="language-text">[{'name': 'Neo4j Kernel', 'versions': ['5.26.34']}]
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> We’re connected to Neo4j 5. <code>gdb.run(driver, cypher)</code> is our small helper: send a Cypher query, get rows back as Python dicts.</p>
+</blockquote>
+<hr>
+<h2>Step 2 — Generate the mapping rules from the ontology</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Compute, for every ontology term, what it becomes in Neo4j: which labels each class gets, which relationship type each property becomes, and which attributes are single values or lists.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python (<code>mapping()</code>), entirely from the ontology. Nothing is written per class by hand.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>This is the OWL → property graph translation from the ontology experiment’s preview, now made real with your decisions.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td><code>onto</code> → mapping tables</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">m = gdb.mapping(onto)
+
+print(&quot;CLASS → NODE LABELS (decision 2: + all ancestors + :Entity)&quot;)
+for cls, labels in m[&quot;labels&quot;].items():
+    print(f&quot;   {cls:&lt;16} → :{':'.join(labels)}&quot;)
+print(&quot;\nOBJECT PROPERTY → RELATIONSHIP TYPE&quot;)
+for p, t in sorted(m[&quot;relationships&quot;].items()):
+    extra = f&quot;   (derived from {' → '.join(m['derived'][p])}, decision l)&quot; if p in m[&quot;derived&quot;] else &quot;&quot;
+    print(f&quot;   {p:&lt;14} → :{t}{extra}&quot;)
+for p, why in m[&quot;skipped&quot;].items():
+    print(f&quot;   {p:&lt;14} → (none: {why}; Neo4j can follow any relationship backwards)&quot;)
+print(&quot;\nDATATYPE PROPERTY → NODE PROPERTY&quot;)
+for p, kind in sorted(m[&quot;properties&quot;].items()):
+    print(f&quot;   {p:&lt;14} → {kind}&quot;)
+</code></pre>
+<pre><code class="language-text">CLASS → NODE LABELS (decision 2: + all ancestors + :Entity)
+   City             → :Entity:City
+   Country          → :Entity:Country
+   Facility         → :Entity:Facility
+   Item             → :Entity:Item
+   Manufacturer     → :Entity:Manufacturer:Organization
+   Organization     → :Entity:Organization
+   Part             → :Entity:Part:Item
+   Plant            → :Entity:Plant:Facility
+   Product          → :Entity:Product:Item
+   Shipment         → :Entity:Shipment
+   Supplier         → :Entity:Supplier:Organization
+   SupplyAgreement  → :Entity:SupplyAgreement
+   Warehouse        → :Entity:Warehouse:Facility
+
+OBJECT PROPERTY → RELATIONSHIP TYPE
+   carries        → :CARRIES
+   coversPart     → :COVERS_PART
+   hasAgreement   → :HAS_AGREEMENT
+   hasComponent   → :HAS_COMPONENT
+   inCountry      → :IN_COUNTRY
+   locatedIn      → :LOCATED_IN
+   manufactures   → :MANUFACTURES
+   operates       → :OPERATES
+   shipsFrom      → :SHIPS_FROM
+   shipsTo        → :SHIPS_TO
+   stores         → :STORES
+   supplies       → :SUPPLIES   (derived from hasAgreement → coversPart, decision l)
+   suppliedBy     → (none: inverse of supplies; Neo4j can follow any relationship backwards)
+
+DATATYPE PROPERTY → NODE PROPERTY
+   leadTimeDays   → single value
+   name           → one display name + `aliases` list
+   quantity       → single value
+   shipDate       → single value
+   sku            → single value
+   status         → single value
+   validFrom      → single value
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Three translation rules carry most of the weight:
+<strong>(1) Hierarchy → extra labels.</strong> Neo4j has no “subclass”, so a Supplier node also gets <code>:Organization</code> and <code>:Entity</code>. Then
+<code>MATCH (o:Organization)</code> finds suppliers too.
+<strong>(2) Inverse properties disappear.</strong> <code>suppliedBy</code> is just <code>SUPPLIES</code> read backwards: <code>(part)&lt;-[:SUPPLIES]-(supplier)</code>.
+<strong>(3) Functional → single value</strong>, everything else → a list. One exception we chose: <code>name</code> becomes one display name plus an
+<code>aliases</code> list (VoltCells has two names), so queries can simply say <code>{name: '…'}</code>.</p>
+</blockquote>
+<hr>
+<h2>Step 3 — Read the validated data and prepare it</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Read the graph and provenance saved by the validation experiment, and convert them into node rows and relationship rows, attaching each fact’s sources and evidence.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python (<code>load_validated()</code> → <code>to_rows()</code>).</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Decision n: only data that passed validation is loaded. Decision m: provenance travels with the data, as properties.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td><code>data/validated/graph.ttl</code> + <code>provenance.json</code> → node rows + relationship rows</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">import json
+nodes, rels = gdb.load_validated(onto)
+print(f&quot;{len(nodes)} nodes and {len(rels)} relationships to load\n&quot;)
+
+print(&quot;One node row:&quot;)
+print(json.dumps(next(n for n in nodes if n[&quot;id&quot;] == &quot;ag_voltcells_cells_2026_04&quot;), indent=2, default=str))
+print(&quot;\nOne relationship row:&quot;)
+print(json.dumps(next(r for r in rels if r[&quot;type&quot;] == &quot;STORES&quot; and &quot;plant&quot; in r[&quot;from&quot;]), indent=2))
+</code></pre>
+<pre><code class="language-text">47 nodes and 58 relationships to load
+
+One node row:
+{
+  &quot;id&quot;: &quot;ag_voltcells_cells_2026_04&quot;,
+  &quot;class&quot;: &quot;SupplyAgreement&quot;,
+  &quot;props&quot;: {
+    &quot;leadTimeDays&quot;: 28,
+    &quot;evidence_leadTimeDays&quot;: [
+      &quot;increases from 21 to 28 days&quot;
+    ],
+    &quot;name&quot;: &quot;VoltCells 21700 cell supply agreement (from 1 April 2026)&quot;,
+    &quot;validFrom&quot;: &quot;2026-04-01&quot;,
+    &quot;evidence_validFrom&quot;: [
+      &quot;effective 1 April 2026&quot;
+    ],
+    &quot;sources&quot;: [
+      &quot;email&quot;
+    ]
+  }
+}
+
+One relationship row:
+{
+  &quot;from&quot;: &quot;acme_lyon_plant&quot;,
+  &quot;to&quot;: &quot;cl_21700&quot;,
+  &quot;type&quot;: &quot;STORES&quot;,
+  &quot;sources&quot;: [
+    &quot;story&quot;
+  ],
+  &quot;evidence&quot;: [
+    &quot;The Lyon plant also keeps a small buffer stock of cells on site.&quot;
+  ]
+}
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> A node row has an <code>id</code>, its ontology <code>class</code>, and <code>props</code>: the attributes (<code>leadTimeDays</code>, <code>validFrom</code> as a real date), the
+<strong>evidence</strong> for each attribute (<code>evidence_leadTimeDays</code>) and the <strong>sources</strong> (which documents mentioned it).
+A relationship row has its two ends, its type and, again, <code>sources</code> and <code>evidence</code>.
+Why <code>evidence_leadTimeDays</code> and not “evidence <em>on</em> the property”? <strong>Neo4j properties can’t have properties of their own</strong>, so
+per-attribute provenance needs a companion property. One more small model mismatch.</p>
+</blockquote>
+<hr>
+<h2>Step 4 — Start from an empty database</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Delete everything, then create a uniqueness rule: no two <code>:Entity</code> nodes may share an <code>id</code>.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python sends two Cypher statements; 🗄️ Neo4j enforces the rule from now on.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Decision 2: the graph is <strong>rebuildable</strong> from documents + ontology, so we never patch it, we rebuild it. The constraint also makes lookups by <code>id</code> fast.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>any old graph → empty graph + constraint</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">gdb.reset(driver)
+print(gdb.run(driver, &quot;MATCH (n) RETURN count(n) AS nodes&quot;))
+print(gdb.run(driver, &quot;SHOW CONSTRAINTS YIELD name, labelsOrTypes, properties&quot;))
+</code></pre>
+<pre><code class="language-text">[{'nodes': 0}]
+[{'name': 'entity_id', 'labelsOrTypes': ['Entity'], 'properties': ['id']}]
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Zero nodes, and the <code>entity_id</code> constraint is in place. Every load gives the same graph from the same inputs, which is what you want while the ontology is still changing.</p>
+</blockquote>
+<hr>
+<h2>Step 5 — Write the nodes</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>For each class, send one Cypher statement that creates all nodes of that class with their labels and properties.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python generates the Cypher (<code>node_cypher()</code>) and sends it; 🗄️ Neo4j writes.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Labels can’t be query parameters in Cypher, so the code builds the statement text from the ontology’s class names (checked to be plain words).</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>node rows → nodes in Neo4j</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">print(&quot;Generated Cypher for the Supplier class:\n&quot;)
+print(gdb.node_cypher(m[&quot;labels&quot;][&quot;Supplier&quot;]), &quot;\n&quot;)
+
+written = gdb.write_nodes(driver, nodes, onto)
+print(&quot;Nodes written per class:&quot;, written)
+</code></pre>
+<pre><code class="language-text">Generated Cypher for the Supplier class:
+
+UNWIND $rows AS row
+MERGE (n:Entity {id: row.id})
+SET n:Supplier:Organization, n += row.props 
+
+Nodes written per class: {'City': 9, 'Country': 7, 'Manufacturer': 1, 'Organization': 2, 'Part': 6, 'Plant': 3, 'Product': 2, 'Shipment': 3, 'Supplier': 5, 'SupplyAgreement': 6, 'Warehouse': 3}
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> <code>UNWIND $rows</code> loops over all rows in one request; <code>MERGE ... {id: row.id}</code> creates the node only if that id doesn’t exist yet;
+<code>SET n:Supplier:Organization</code> adds the labels; <code>n += row.props</code> copies the properties. One statement per class, 11 classes.</p>
+</blockquote>
+<hr>
+<h2>Step 6 — Write the relationships</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>For each relationship type, connect the nodes and store <code>sources</code> and <code>evidence</code> on the relationship.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python (<code>rel_cypher()</code>); 🗄️ Neo4j writes.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Relationships are where the graph’s value lies: “which supplier → which part → which product” are all relationship hops.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>relationship rows → relationships in Neo4j</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">print(&quot;Generated Cypher for STORES:\n&quot;)
+print(gdb.rel_cypher(&quot;STORES&quot;), &quot;\n&quot;)
+
+written = gdb.write_relationships(driver, rels)
+print(&quot;Relationships written per type:&quot;, written)
+</code></pre>
+<pre><code class="language-text">Generated Cypher for STORES:
+
+UNWIND $rows AS row
+MATCH (a:Entity {id: row.from}), (b:Entity {id: row.to})
+MERGE (a)-[r:STORES]-&gt;(b)
+SET r.sources = row.sources, r.evidence = row.evidence 
+
+Relationships written per type: {'CARRIES': 3, 'COVERS_PART': 6, 'HAS_AGREEMENT': 6, 'HAS_COMPONENT': 9, 'IN_COUNTRY': 9, 'LOCATED_IN': 6, 'MANUFACTURES': 2, 'OPERATES': 6, 'SHIPS_FROM': 3, 'SHIPS_TO': 3, 'STORES': 5}
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Eleven relationship types, all from the ontology. Notice there’s no <code>SUPPLIES</code> yet: it was never extracted (the extraction experiment left derived
+facts out on purpose). We create it next, from the ontology’s property chain.</p>
+</blockquote>
+<hr>
+<h2>Step 7 — Create the derived <code>SUPPLIES</code> relationships</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Turn the OWL property chain <em>(hasAgreement then coversPart ⇒ supplies)</em> into a Cypher statement and run it.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python generates Cypher from <code>owl:propertyChainAxiom</code> (<code>derived_cypher()</code>); 🗄️ Neo4j computes and stores the result.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Decision l: store <code>SUPPLIES</code> because most questions want “who supplies what” without walking through agreements. In OWL a reasoner did this (the ontology experiment); here we do it once, at load time.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>agreements in the graph → <code>SUPPLIES</code> shortcuts, each marked <code>derived</code> and pointing to the agreement(s) behind it</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">print(&quot;Cypher generated from the ontology's property chain:\n&quot;)
+print(gdb.derived_cypher(&quot;supplies&quot;, onto.properties[&quot;supplies&quot;].chain), &quot;\n&quot;)
+print(&quot;Created:&quot;, gdb.write_derived(driver, onto))
+
+for r in gdb.run(driver, &quot;MATCH (s)-[r:SUPPLIES]-&gt;(p) RETURN s.name AS supplier, p.name AS part, r.via AS via ORDER BY supplier&quot;):
+    print(f&quot;   {r['supplier']:&lt;22} SUPPLIES {r['part']:&lt;34} via {r['via']}&quot;)
+</code></pre>
+<pre><code class="language-text">Cypher generated from the ontology's property chain:
+
+MATCH (x)-[:HAS_AGREEMENT]-&gt;(n1)-[:COVERS_PART]-&gt;(y)
+WITH x, y, collect(DISTINCT n1.id) AS via
+MERGE (x)-[r:SUPPLIES]-&gt;(y)
+SET r.derived = true, r.via = via, r.rule = 'hasAgreement o coversPart'
+RETURN count(r) AS created 
+
+Created: {'SUPPLIES': 5}
+   Alu Tech               SUPPLIES aluminium frame FR-AL7             via ['ag_alutech_frames']
+   Circuitra              SUPPLIES battery management board BMS-12    via ['ag_circuitra_bms']
+   DriveCo                SUPPLIES hub motor HM-250                   via ['ag_driveco_motors']
+   Ferro Frames           SUPPLIES aluminium frame FR-AL7             via ['ag_ferro_frames']
+   VoltCells Sp. z o.o.   SUPPLIES Li-ion cell 21700                  via ['ag_voltcells_cells', 'ag_voltcells_cells_2026_04']
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Five <code>SUPPLIES</code> relationships. VoltCells’ one points <strong>via two agreements</strong> (the 21-day one and the 2026-04 version):
+one fact, two reasons. Each derived relationship records the rule and the agreements it came from, so it’s still explainable.
+<strong>This is “reasoning”, done by a query instead of an OWL reasoner</strong>: same rule, different engine.</p>
+</blockquote>
+<hr>
+<h2>Step 8 — Check the load</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Count nodes per label, and compare with what we sent.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🗄️ Neo4j answers; 🐍 Python compares.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Never trust a load without checking it. And this is where decision 2 (ancestor labels) becomes visible.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>Neo4j → label counts</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">total = gdb.run(driver, &quot;MATCH (n) RETURN count(n) AS n&quot;)[0][&quot;n&quot;]
+print(f&quot;Nodes in Neo4j: {total}   (sent: {len(nodes)})\n&quot;)
+for r in gdb.run(driver, &quot;MATCH (n) UNWIND labels(n) AS label RETURN label, count(*) AS nodes ORDER BY label&quot;):
+    print(f&quot;   :{r['label']:&lt;16} {r['nodes']}&quot;)
+</code></pre>
+<pre><code class="language-text">Nodes in Neo4j: 47   (sent: 47)
+
+   :City             9
+   :Country          7
+   :Entity           47
+   :Facility         6
+   :Item             8
+   :Manufacturer     1
+   :Organization     8
+   :Part             6
+   :Plant            3
+   :Product          2
+   :Shipment         3
+   :Supplier         5
+   :SupplyAgreement  6
+   :Warehouse        3
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Counts match. Look at the <strong>parent labels</strong>: <code>:Organization</code> has 8 nodes (1 manufacturer + 5 suppliers + 2 plain organizations),
+<code>:Facility</code> 6 (plants + warehouses), <code>:Item</code> 8 (parts + products), <code>:Entity</code> 47 (everything). Those nodes were <em>never</em> given those classes
+in the data; the ontology’s hierarchy put them there.</p>
+</blockquote>
+<hr>
+<h2>Step 9 — Ask competency questions in Cypher</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Answer four of our eight competency questions with hand-written Cypher queries.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🧑 Queries written by hand. 🗄️ Neo4j runs them.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>This proves the graph can answer what it was built for, and gives us <strong>reference queries</strong>: in the question-answering experiment, Claude will write queries itself, and we’ll compare its answers with these.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>question → Cypher → rows</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">def ask(title, cypher, **params):
+    print(f&quot;── {title}\n{cypher}\n&quot;)
+    for row in gdb.run(driver, cypher, **params):
+        print(&quot;   &quot;, {k: str(v) for k, v in row.items()})
+    print()
+
+ask(&quot;CQ1: Which suppliers provide parts used, directly or indirectly, in the E-Bike X1?&quot;,
+&quot;&quot;&quot;MATCH (prod:Product {name: 'E-Bike X1'})-[:HAS_COMPONENT*1..]-&gt;(part:Part)&lt;-[:SUPPLIES]-(s:Supplier)
+RETURN s.name AS supplier, collect(DISTINCT part.name) AS parts ORDER BY supplier&quot;&quot;&quot;)
+
+ask(&quot;CQ4: Which parts have only one supplier?&quot;,
+&quot;&quot;&quot;MATCH (part:Part)&lt;-[:SUPPLIES]-(s:Supplier)
+WITH part, collect(s.name) AS suppliers WHERE size(suppliers) = 1
+RETURN part.name AS part, suppliers[0] AS onlySupplier ORDER BY part&quot;&quot;&quot;)
+
+ask(&quot;CQ8: Which shipments left a facility in Poland in March 2026?&quot;,
+&quot;&quot;&quot;MATCH (sh:Shipment)-[:SHIPS_FROM]-&gt;(f:Facility)-[:LOCATED_IN]-&gt;(:City)-[:IN_COUNTRY]-&gt;(:Country {name: 'Poland'})
+WHERE date('2026-03-01') &lt;= sh.shipDate &lt; date('2026-04-01')
+RETURN sh.name AS shipment, f.name AS from, sh.shipDate AS shipped, sh.status AS status&quot;&quot;&quot;)
+</code></pre>
+<pre><code class="language-text">── CQ1: Which suppliers provide parts used, directly or indirectly, in the E-Bike X1?
+MATCH (prod:Product {name: 'E-Bike X1'})-[:HAS_COMPONENT*1..]-&gt;(part:Part)&lt;-[:SUPPLIES]-(s:Supplier)
+RETURN s.name AS supplier, collect(DISTINCT part.name) AS parts ORDER BY supplier
+
+    {'supplier': 'Alu Tech', 'parts': &quot;['aluminium frame FR-AL7']&quot;}
+    {'supplier': 'Circuitra', 'parts': &quot;['battery management board BMS-12']&quot;}
+    {'supplier': 'DriveCo', 'parts': &quot;['hub motor HM-250']&quot;}
+    {'supplier': 'Ferro Frames', 'parts': &quot;['aluminium frame FR-AL7']&quot;}
+    {'supplier': 'VoltCells Sp. z o.o.', 'parts': &quot;['Li-ion cell 21700']&quot;}
+
+── CQ4: Which parts have only one supplier?
+MATCH (part:Part)&lt;-[:SUPPLIES]-(s:Supplier)
+WITH part, collect(s.name) AS suppliers WHERE size(suppliers) = 1
+RETURN part.name AS part, suppliers[0] AS onlySupplier ORDER BY part
+
+    {'part': 'Li-ion cell 21700', 'onlySupplier': 'VoltCells Sp. z o.o.'}
+    {'part': 'battery management board BMS-12', 'onlySupplier': 'Circuitra'}
+    {'part': 'hub motor HM-250', 'onlySupplier': 'DriveCo'}
+
+── CQ8: Which shipments left a facility in Poland in March 2026?
+MATCH (sh:Shipment)-[:SHIPS_FROM]-&gt;(f:Facility)-[:LOCATED_IN]-&gt;(:City)-[:IN_COUNTRY]-&gt;(:Country {name: 'Poland'})
+WHERE date('2026-03-01') &lt;= sh.shipDate &lt; date('2026-04-01')
+RETURN sh.name AS shipment, f.name AS from, sh.shipDate AS shipped, sh.status AS status
+
+    {'shipment': 'SH-1042', 'from': 'VoltCells warehouse in Wrocław', 'shipped': '2026-03-03', 'status': 'delayed'}
+    {'shipment': 'SH-1051', 'from': 'VoltCells warehouse in Poznań', 'shipped': '2026-03-18', 'status': 'None'}
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Each query shows an earlier decision at work:
+<strong>CQ1</strong> <code>-[:HAS_COMPONENT*1..]-&gt;</code> follows the bill of materials any number of levels deep (transitivity, computed at query time, decision l), and uses the derived <code>SUPPLIES</code>.
+<strong>CQ4</strong> is a simple count over <code>SUPPLIES</code>: cells, BMS boards and hub motors are single-sourced; frames have two suppliers.
+<strong>CQ8</strong> walks Facility → City → Country, possible because of the <code>City</code>→<code>Country</code> change (decision b). In v0.1 this would have been text matching.
+SH-1051’s status is empty: the email never stated it. The graph honestly says “unknown” instead of guessing.</p>
+</blockquote>
+<hr>
+<h2>Step 10 — A question that depends on the date (CQ3)</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Ask for the lead time of each part in the E-Bike X1, as of two different dates.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🗄️ Neo4j, with the date passed as a parameter.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Decision h (<code>validFrom</code> agreement versions) only pays off if queries use it. This query picks, per part and supplier, the agreement that is in force on the given day.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>question + date → lead times valid on that date</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">cq3 = &quot;&quot;&quot;MATCH (prod:Product {name: 'E-Bike X1'})-[:HAS_COMPONENT*1..]-&gt;(part:Part)
+      &lt;-[:COVERS_PART]-(a:SupplyAgreement)&lt;-[:HAS_AGREEMENT]-(s:Supplier)
+WHERE a.validFrom IS NULL OR a.validFrom &lt;= date($today)          // agreements already in force
+WITH part, s, a ORDER BY coalesce(a.validFrom, date('1900-01-01')) DESC
+WITH part, s, collect(a)[0] AS current                             // the most recent one per part+supplier
+RETURN part.name AS part, s.name AS supplier, current.leadTimeDays AS leadTimeDays
+ORDER BY leadTimeDays DESC&quot;&quot;&quot;
+for today in (&quot;2026-03-25&quot;, &quot;2026-04-15&quot;):
+    ask(f&quot;CQ3 as of {today}&quot;, cq3, today=today)
+</code></pre>
+<pre><code class="language-text">── CQ3 as of 2026-03-25
+MATCH (prod:Product {name: 'E-Bike X1'})-[:HAS_COMPONENT*1..]-&gt;(part:Part)
+      &lt;-[:COVERS_PART]-(a:SupplyAgreement)&lt;-[:HAS_AGREEMENT]-(s:Supplier)
+WHERE a.validFrom IS NULL OR a.validFrom &lt;= date($today)          // agreements already in force
+WITH part, s, a ORDER BY coalesce(a.validFrom, date('1900-01-01')) DESC
+WITH part, s, collect(a)[0] AS current                             // the most recent one per part+supplier
+RETURN part.name AS part, s.name AS supplier, current.leadTimeDays AS leadTimeDays
+ORDER BY leadTimeDays DESC
+
+    {'part': 'hub motor HM-250', 'supplier': 'DriveCo', 'leadTimeDays': '60'}
+    {'part': 'aluminium frame FR-AL7', 'supplier': 'Ferro Frames', 'leadTimeDays': '35'}
+    {'part': 'aluminium frame FR-AL7', 'supplier': 'Alu Tech', 'leadTimeDays': '28'}
+    {'part': 'Li-ion cell 21700', 'supplier': 'VoltCells Sp. z o.o.', 'leadTimeDays': '21'}
+    {'part': 'battery management board BMS-12', 'supplier': 'Circuitra', 'leadTimeDays': '14'}
+
+── CQ3 as of 2026-04-15
+MATCH (prod:Product {name: 'E-Bike X1'})-[:HAS_COMPONENT*1..]-&gt;(part:Part)
+      &lt;-[:COVERS_PART]-(a:SupplyAgreement)&lt;-[:HAS_AGREEMENT]-(s:Supplier)
+WHERE a.validFrom IS NULL OR a.validFrom &lt;= date($today)          // agreements already in force
+WITH part, s, a ORDER BY coalesce(a.validFrom, date('1900-01-01')) DESC
+WITH part, s, collect(a)[0] AS current                             // the most recent one per part+supplier
+RETURN part.name AS part, s.name AS supplier, current.leadTimeDays AS leadTimeDays
+ORDER BY leadTimeDays DESC
+
+    {'part': 'hub motor HM-250', 'supplier': 'DriveCo', 'leadTimeDays': '60'}
+    {'part': 'aluminium frame FR-AL7', 'supplier': 'Ferro Frames', 'leadTimeDays': '35'}
+    {'part': 'Li-ion cell 21700', 'supplier': 'VoltCells Sp. z o.o.', 'leadTimeDays': '28'}
+    {'part': 'aluminium frame FR-AL7', 'supplier': 'Alu Tech', 'leadTimeDays': '28'}
+    {'part': 'battery management board BMS-12', 'supplier': 'Circuitra', 'leadTimeDays': '14'}
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Before 1 April the cells take <strong>21</strong> days; after, <strong>28</strong>. Same graph, different answer depending on the date, which is exactly the
+behaviour Claude asked for in the validation experiment (<em>“the graph needs a time-bounded value”</em>). The longest lead time (the hub motor, 60 days)
+doesn’t change. Note the query has to know the rule <em>“no validFrom = valid since the beginning”</em>. That rule lives in the query, not the
+data: worth remembering for the question-answering experiment, where Claude writes the queries.</p>
+</blockquote>
+<hr>
+<h2>Step 11 — Provenance: where did a fact come from?</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Ask the graph for the evidence behind the cell lead times, and behind a derived <code>SUPPLIES</code> relationship.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🗄️ Neo4j.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Decision m: every fact can be traced back to a document and a quote, even inside the graph database.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>question → facts + sources + quotes</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">ask(&quot;Where do the cell lead times come from?&quot;,
+&quot;&quot;&quot;MATCH (a:SupplyAgreement)-[:COVERS_PART]-&gt;(:Part {id: 'cl_21700'})
+RETURN a.id AS agreement, a.leadTimeDays AS days, a.validFrom AS validFrom,
+       a.sources AS documents, a.evidence_leadTimeDays AS evidence&quot;&quot;&quot;)
+
+ask(&quot;Why does the graph say VoltCells supplies the cells? (derived fact → agreements → evidence)&quot;,
+&quot;&quot;&quot;MATCH (s:Supplier {id: 'voltcells'})-[d:SUPPLIES]-&gt;(p:Part)
+UNWIND d.via AS agreementId
+MATCH (s)-[h:HAS_AGREEMENT]-&gt;(a:SupplyAgreement {id: agreementId})
+RETURN d.rule AS derivedBy, agreementId, h.sources AS documents, h.evidence AS evidence&quot;&quot;&quot;)
+</code></pre>
+<pre><code class="language-text">── Where do the cell lead times come from?
+MATCH (a:SupplyAgreement)-[:COVERS_PART]-&gt;(:Part {id: 'cl_21700'})
+RETURN a.id AS agreement, a.leadTimeDays AS days, a.validFrom AS validFrom,
+       a.sources AS documents, a.evidence_leadTimeDays AS evidence
+
+    {'agreement': 'ag_voltcells_cells_2026_04', 'days': '28', 'validFrom': '2026-04-01', 'documents': &quot;['email']&quot;, 'evidence': &quot;['increases from 21 to 28 days']&quot;}
+    {'agreement': 'ag_voltcells_cells', 'days': '21', 'validFrom': 'None', 'documents': &quot;['email', 'story']&quot;, 'evidence': &quot;['the lead time is 21 days', 'increases from 21 to 28 days']&quot;}
+
+── Why does the graph say VoltCells supplies the cells? (derived fact → agreements → evidence)
+MATCH (s:Supplier {id: 'voltcells'})-[d:SUPPLIES]-&gt;(p:Part)
+UNWIND d.via AS agreementId
+MATCH (s)-[h:HAS_AGREEMENT]-&gt;(a:SupplyAgreement {id: agreementId})
+RETURN d.rule AS derivedBy, agreementId, h.sources AS documents, h.evidence AS evidence
+
+    {'derivedBy': 'hasAgreement o coversPart', 'agreementId': 'ag_voltcells_cells', 'documents': &quot;['email', 'story']&quot;, 'evidence': &quot;['under its supply agreement with Acme the lead time is 21 days', 'our supply agreement for 21700 cells']&quot;}
+    {'derivedBy': 'hasAgreement o coversPart', 'agreementId': 'ag_voltcells_cells_2026_04', 'documents': &quot;['email']&quot;, 'evidence': &quot;['the lead time under our supply agreement for 21700 cells increases from 21 to 28 days']&quot;}
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Every number can be explained: <em>21 days</em> comes from the story (<em>“the lead time is 21 days”</em>), <em>28 days from 1 April</em> from the email.
+And even the <strong>derived</strong> <code>SUPPLIES</code> relationship can be explained: rule → agreements → the documents and quotes behind each agreement.
+This traceability is what makes LLM-built graphs trustworthy.</p>
+</blockquote>
+<hr>
+<h2>Step 12 — See it (optional, in your browser)</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Look at the graph visually in Neo4j Browser.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🧑 You.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Seeing the graph builds intuition that tables can’t.</td>
+</tr>
+</tbody>
+</table>
+<ol>
+<li>Open <strong><a href="http://localhost:7474">http://localhost:7474</a></strong>. Log in with user <code>neo4j</code> and the password from <code>.env</code> (default <code>ontograph123</code>).</li>
+<li>Paste this query and press ▶:</li>
+</ol>
+<pre><code class="language-cypher">MATCH p = (:Product {name: 'E-Bike X1'})-[:HAS_COMPONENT*1..]-&gt;(:Part)&lt;-[:COVERS_PART]-(:SupplyAgreement)&lt;-[:HAS_AGREEMENT]-(:Supplier)
+RETURN p
+</code></pre>
+<p>You’ll see the bike, its parts (two levels deep), the agreements, and the suppliers behind them.</p>
+<ol start="3">
+<li>Click a node to see its properties (<code>sources</code>, <code>evidence_…</code>, <code>validFrom</code>). Try <code>MATCH (n:Organization) RETURN n</code> to see the hierarchy labels in action.</li>
+</ol>
+<hr>
+<h2>What this experiment taught us</h2>
+<table>
+<thead>
+<tr>
+<th>What we saw</th>
+<th>Step</th>
+<th>Lesson</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Labels, types and properties generated from OWL</td>
+<td>2, 5, 6</td>
+<td>The ontology drives the database schema too. One contract, from extraction to storage.</td>
+</tr>
+<tr>
+<td>Ancestor labels make <code>:Organization</code> find suppliers</td>
+<td>8</td>
+<td>Neo4j has no hierarchy, so we copy it into labels (decision 2).</td>
+</tr>
+<tr>
+<td>Per-attribute evidence needs <code>evidence_&lt;attr&gt;</code></td>
+<td>3</td>
+<td>Property graphs can’t attach metadata to a property: a small model mismatch.</td>
+</tr>
+<tr>
+<td><code>SUPPLIES</code> created from the property chain</td>
+<td>7</td>
+<td>OWL reasoning can be “compiled” into a query and run once at load time.</td>
+</tr>
+<tr>
+<td>Path query <code>*1..</code> for indirect components</td>
+<td>9</td>
+<td>Transitivity is computed when queried, not stored.</td>
+</tr>
+<tr>
+<td>City → Country walk</td>
+<td>9</td>
+<td>Modeling choices (decision b) decide what’s easy to ask.</td>
+</tr>
+<tr>
+<td>Lead time depends on the date</td>
+<td>10</td>
+<td><code>validFrom</code> works, <strong>but only if the query applies the rule</strong>.</td>
+</tr>
+<tr>
+<td>Every fact traceable to a quote</td>
+<td>11</td>
+<td>Provenance survives the move to Neo4j.</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2>🎯 Key takeaways: patterns to reuse</h2>
+<p>The table above is <em>what happened</em>. These are the lessons to carry into your own projects.</p>
+<p><strong>1. Generate the database mapping from the ontology.</strong></p>
+<ul>
+<li><strong>Do:</strong> derive labels, relationship types, property kinds and derived-fact queries from the ontology in code, never per class by hand.</li>
+<li><strong>Why:</strong> the same <code>.ttl</code> already drives extraction and validation; with the mapping generated too, one change to the ontology flows all the way to the database (Steps 2, 5–7).</li>
+<li><strong>Watch out:</strong> anything pasted into query text (labels, types) must be checked: only plain names (Concept 7).</li>
+</ul>
+<p><strong>2. Give every ontology rule an explicit home.</strong></p>
+<ul>
+<li><strong>Do:</strong> for each rule decide: materialize at load, compute at query time, drop, or check before loading (Concept 4). Write the decision down.</li>
+<li><strong>Why:</strong> the database ignores rules it doesn’t know. A rule with no home is silently lost.</li>
+<li><strong>Watch out:</strong> materialized facts go stale when their sources change. Store <em>why</em> they exist (<code>via</code>, <code>rule</code>) and rebuild instead of patching.</li>
+</ul>
+<p><strong>3. The database stores; it doesn’t check. Validate before loading.</strong></p>
+<ul>
+<li><strong>Do:</strong> put validation in front of the only route into the database; declare the few constraints the database can enforce (uniqueness).</li>
+<li><strong>Why:</strong> Neo4j accepted any label or value we would have sent. Only validated data went in (decision n).</li>
+</ul>
+<p><strong>4. Promote a relationship to a node when it needs identity, history or links of its own.</strong></p>
+<ul>
+<li><strong>Do:</strong> model agreements, contracts, versions and events as nodes; keep simple links as relationships.</li>
+<li><strong>Why:</strong> <code>SupplyAgreement</code> versions with <code>validFrom</code>, and their provenance, would be awkward or impossible on a relationship (Concept 5).</li>
+</ul>
+<p><strong>5. Make loads idempotent and rebuild from source.</strong></p>
+<ul>
+<li><strong>Do:</strong> <code>MERGE</code> on a unique id, a uniqueness constraint, batched <code>UNWIND</code>, and a full rebuild from documents + ontology + decisions. Check the counts after loading (Step 8).</li>
+<li><strong>Why:</strong> the same inputs always give the same graph, which is what you want while the ontology is still changing.</li>
+</ul>
+<p><strong>6. Rules that live in queries must be shared with every query writer.</strong></p>
+<ul>
+<li><strong>Do:</strong> write rules like “in force on date X” into the ontology (comments) as well as into hand-written queries.</li>
+<li><strong>Why:</strong> the time-aware answer only works if the query applies the rule (Step 10). An LLM writing queries can only follow a rule it’s told about.</li>
+</ul>
+<blockquote>
+<p><strong>In one line:</strong> the ontology drives the database too. Decide where each rule lives, validate before loading, and rebuild instead of patching.</p>
+</blockquote>
+<hr>
+<h2>🧭 Decisions taken</h2>
+<p>How questions in plain English are answered. All five are applied in the question-answering experiment.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Question</th>
+<th>Choice</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>o</td>
+<td><strong>What does Claude know about the graph?</strong></td>
+<td>A schema description <strong>generated from the ontology</strong> (labels, relationship directions, properties and their meanings), plus example values</td>
+<td>Only the ontology knows <em>meanings</em> and rules such as “no <code>validFrom</code> = always valid” (Step 10)</td>
+</tr>
+<tr>
+<td>p</td>
+<td><strong>Safety</strong></td>
+<td><strong>Read-only</strong>, with two locks: a keyword check that rejects write queries, and a read transaction</td>
+<td>An LLM must never be able to modify or delete the graph</td>
+</tr>
+<tr>
+<td>q</td>
+<td><strong>How do we know it works?</strong></td>
+<td><strong>Evaluate</strong> on all 8 competency questions against the hand-written reference queries (Step 9)</td>
+<td>Turns “seems to work” into a score</td>
+</tr>
+<tr>
+<td>r</td>
+<td><strong>The answer</strong></td>
+<td>Claude writes a short answer from the rows, <strong>citing sources</strong></td>
+<td>Plain English, and still traceable to the documents</td>
+</tr>
+<tr>
+<td>s</td>
+<td><strong>When a query fails</strong></td>
+<td>Send the error back to Claude for <strong>one retry</strong></td>
+<td>A common, cheap fix</td>
+</tr>
+</tbody>
+</table>
+
+  </div>
+  
+    
+    
+      <nav class="series-nav" aria-label="LLMs, Ontologies and Knowledge Graphs">
+        <a class="series-prev" href="/ai/llm-ontology-graph/04-validation/"><span>Previous</span>Validate the facts before they enter the graph</a>
+        <a class="series-next" href="/ai/llm-ontology-graph/06-ask-in-plain-english/"><span>Next</span>Ask the graph questions in plain English</a>
+      </nav>
+    
+  
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

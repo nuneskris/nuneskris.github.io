@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/ai/" aria-current="page">AI</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="page-hero">
+  <div class="shell">
+    <p class="eyebrow">Applied AI</p>
+    <h1>AI</h1>
+    <p class="page-lead">Notes and long-form pieces on AI in practice.</p>
+  </div>
+</section>
+
+<section class="shell prose page-body">
+  <p>Longer-form notes and experiments around AI and machine learning platforms, applied delivery, and the systems that make models useful in production.</p>
+
+</section>
+
+
+
+<section class="shell piece-list-wrap">
+  
+    
+    <nav class="group-nav" aria-label="Groups on this page">
+      <a href="#agentic-ai-fundamentals">Agentic AI Fundamentals</a><a href="#llms-ontologies-and-knowledge-graphs">LLMs, Ontologies and Knowledge Graphs</a><a href="#machine-learning">Machine learning</a>
+      
+    </nav>
+    
+      
+      <div class="piece-group" id="agentic-ai-fundamentals">
+        <h2 class="section-heading">Agentic AI Fundamentals</h2>
+        
+          
+  <ul class="piece-list">
+    
+      <li>
+        <a href="/ai/connecting-to-claude/">
+          <span class="piece-title">Connecting to Claude: Without and With LangChain</span>
+          
+            <span class="piece-meta">
+              
+              <span>2026</span>
+            </span>
+          
+          
+            <span class="piece-excerpt">The same ten steps done twice, once with the raw Anthropic SDK and once with LangChain, to see exactly what the framework adds.</span>
+          
+        </a>
+      </li>
+    
+  </ul>
+
+        
+      </div>
+    
+      
+      <div class="piece-group" id="llms-ontologies-and-knowledge-graphs">
+        <h2 class="section-heading">LLMs, Ontologies and Knowledge Graphs</h2>
+        
+          
+  <ul class="piece-list">
+    
+      <li>
+        <a href="/ai/llm-ontology-graph/">
+          <span class="piece-title">LLMs, Ontologies and Knowledge Graphs: Series Overview</span>
+          
+            <span class="piece-meta">
+              
+              <span>2026</span>
+            </span>
+          
+          
+            <span class="piece-excerpt">A hands-on learning project on how LLMs, OWL ontologies and property graphs fit together, built step by step on a simple supply-chain domain.</span>
+          
+        </a>
+      </li>
+    
+      <li>
+        <a href="/ai/llm-ontology-graph/01-ontology-basics/">
+          <span class="piece-title">The ontology: our contract</span>
+          
+            <span class="piece-meta">
+              
+              <span>2026</span>
+            </span>
+          
+          
+            <span class="piece-excerpt">We look closely at a small, hand-built OWL ontology for a supply chain: what&#39;s in it, what an OWL reasoner can *infer* from it, and how it will later map onto a Neo4j graph.</span>
+          
+        </a>
+      </li>
+    
+      <li>
+        <a href="/ai/llm-ontology-graph/02-llm-drafts-ontology/">
+          <span class="piece-title">Let the LLM design an ontology</span>
+          
+            <span class="piece-meta">
+              
+              <span>2026</span>
+            </span>
+          
+          
+            <span class="piece-excerpt">We ask Claude to design a supply-chain ontology **without showing it the one manually created**, then compare its design with the one we built by hand in the ontology experiment.</span>
+          
+        </a>
+      </li>
+    
+      <li>
+        <a href="/ai/llm-ontology-graph/03-ontology-guided-extraction/">
+          <span class="piece-title">The LLM extracts facts, guided by the ontology</span>
+          
+            <span class="piece-meta">
+              
+              <span>2026</span>
+            </span>
+          
+          
+            <span class="piece-excerpt">We give Claude a document plus our ontology, and it returns **facts** (who supplies what, which shipment goes where) using **only** the ontology&#39;s vocabulary. Then we turn those facts into triples.</span>
+          
+        </a>
+      </li>
+    
+      <li>
+        <a href="/ai/llm-ontology-graph/04-validation/">
+          <span class="piece-title">Validate the facts before they enter the graph</span>
+          
+            <span class="piece-meta">
+              
+              <span>2026</span>
+            </span>
+          
+          
+            <span class="piece-excerpt">We check every extracted fact against rules generated from the ontology, **reject** what doesn&#39;t fit, trace conflicts back to the document that caused them, and resolve them (Claude proposes, you decide).</span>
+          
+        </a>
+      </li>
+    
+      <li>
+        <a href="/ai/llm-ontology-graph/05-load-into-neo4j/">
+          <span class="piece-title">Load the validated facts into Neo4j</span>
+          
+            <span class="piece-meta">
+              
+              <span>2026</span>
+            </span>
+          
+          
+            <span class="piece-excerpt">We turn the validated RDF facts from the validation experiment into a **Neo4j property graph**, using mapping rules that are **generated from the ontology**, and then ask the graph some of our competency questions in Cypher.</span>
+          
+        </a>
+      </li>
+    
+      <li>
+        <a href="/ai/llm-ontology-graph/06-ask-in-plain-english/">
+          <span class="piece-title">Ask the graph questions in plain English</span>
+          
+            <span class="piece-meta">
+              
+              <span>2026</span>
+            </span>
+          
+          
+            <span class="piece-excerpt">You type a question; **Claude writes a Cypher query**, Neo4j runs it **read-only**, and Claude turns the rows into a short answer with sources. Then we **measure** how often that&#39;s right.</span>
+          
+        </a>
+      </li>
+    
+      <li>
+        <a href="/ai/llm-ontology-graph/07-graphrag-vs-rag/">
+          <span class="piece-title">GraphRAG vs. plain RAG: does the graph earn its keep?</span>
+          
+            <span class="piece-meta">
+              
+              <span>2026</span>
+            </span>
+          
+          
+            <span class="piece-excerpt">We answer the same 13 questions three ways (**from the knowledge graph**, from **all documents pasted into the prompt**, and from **the most similar text passages**), grade every answer against a hand-written answer key, and see where each approach wins and fails.</span>
+          
+        </a>
+      </li>
+    
+  </ul>
+
+        
+      </div>
+    
+      
+      <div class="piece-group" id="machine-learning">
+        <h2 class="section-heading">Machine learning</h2>
+        
+          
+  <ul class="piece-list">
+    
+      <li>
+        <a href="/ai/01-post-1/">
+          <span class="piece-title">Hello PyTorch</span>
+          
+            <span class="piece-meta">
+              
+              <span>2024</span>
+            </span>
+          
+          
+        </a>
+      </li>
+    
+      <li>
+        <a href="/ai/blog-post-4/">
+          <span class="piece-title">SpaceTitanic Pipeline - Model Impute - 81 score</span>
+          
+            <span class="piece-meta">
+              
+              <span>2024</span>
+            </span>
+          
+          
+        </a>
+      </li>
+    
+      <li>
+        <a href="/ai/blog-post-5/">
+          <span class="piece-title">Machine Learning for daily tasks</span>
+          
+            <span class="piece-meta">
+              
+              <span>2015</span>
+            </span>
+          
+          
+        </a>
+      </li>
+    
+      <li>
+        <a href="/ai/blog-post-3/">
+          <span class="piece-title">Blog Post number 3</span>
+          
+            <span class="piece-meta">
+              
+              <span>2014</span>
+            </span>
+          
+          
+        </a>
+      </li>
+    
+  </ul>
+
+        
+      </div>
+    
+    
+  
+</section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

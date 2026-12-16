@@ -1,0 +1,1521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GraphRAG vs. plain RAG: does the graph earn its keep? — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/ai/" aria-current="page">AI</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/ai/">AI</a></p>
+    <h1>GraphRAG vs. plain RAG: does the graph earn its keep?</h1>
+    <p class="article-meta">
+      
+      
+      <time datetime="2026">December 16, 2026</time>
+    </p>
+    <p class="page-lead">We answer the same 13 questions three ways (**from the knowledge graph**, from **all documents pasted into the prompt**, and from **the most similar text passages**), grade every answer against a hand-written answer key, and see where each approach wins and fails.</p>
+  </header>
+  <div class="prose">
+    <blockquote>
+<p>💻 <strong>Code for this experiment:</strong> <a href="https://github.com/nuneskris/learnLLMOntoGraph/blob/main/notebooks/07_graphrag_vs_rag.ipynb">the notebook</a> · <a href="https://github.com/nuneskris/learnLLMOntoGraph/blob/main/src/myontograph/graphrag.py"><code>graphrag.py</code></a> · <a href="https://github.com/nuneskris/learnLLMOntoGraph/tree/main/src/myontograph">all helper code</a> · <a href="https://github.com/nuneskris/learnLLMOntoGraph">the full project on GitHub</a></p>
+</blockquote>
+<h3>In one sentence</h3>
+<p>We answer the same 13 questions three ways (<strong>from the knowledge graph</strong>, from <strong>all documents pasted into the prompt</strong>, and from
+<strong>the most similar text passages</strong>), grade every answer against a hand-written answer key, and see where each approach wins and fails.</p>
+<h3>Why are we doing this?</h3>
+<p>The earlier experiments built a whole pipeline: an ontology, extraction, validation, a graph, text-to-Cypher. That’s a lot of machinery.
+The obvious challenge: <em>couldn’t Claude just read the documents?</em> This experiment answers it with measurements instead of opinions,
+on a corpus big enough to matter (22 documents instead of 2), and with questions chosen to be fair to both sides.</p>
+<h3>Where we are in the project</h3>
+<pre><code> Hand-built → LLM drafts → LLM extracts → Validate → Load into → Ask questions    → GraphRAG vs.
+ ontology     ontology     facts          the facts   Neo4j        in plain English   plain RAG
+ (done)       (done)       (done)         (done)      (done)       (done)             (THIS NOTEBOOK)
+</code></pre>
+<h3>Who does what</h3>
+<table>
+<thead>
+<tr>
+<th>Icon</th>
+<th>Actor</th>
+<th>Role in this notebook</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>🧑</td>
+<td><strong>You</strong></td>
+<td>Wrote the scenario (what “really” happened) and the answer key</td>
+</tr>
+<tr>
+<td>🤖</td>
+<td><strong>Claude</strong></td>
+<td>Writes the documents from the scenario, extracts facts, answers questions in all three approaches, grades answers</td>
+</tr>
+<tr>
+<td>🐍</td>
+<td><strong>Python code</strong> (<code>src/myontograph/graphrag.py</code>)</td>
+<td>Runs the pipeline over the corpus, splits documents into chunks, searches them, scores answers</td>
+</tr>
+<tr>
+<td>🔢</td>
+<td><strong>Embedding model</strong> (<code>bge-small-en-v1.5</code>, local)</td>
+<td>Turns text into vectors, for the similarity search</td>
+</tr>
+<tr>
+<td>🗄️</td>
+<td><strong>Neo4j</strong> (a second database, port 7688)</td>
+<td>Holds the graph built from all 22 documents</td>
+</tr>
+</tbody>
+</table>
+<h3>Words you’ll meet</h3>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>RAG</strong></td>
+<td><em>Retrieval-augmented generation</em>: find relevant knowledge first, then let the LLM answer from it.</td>
+</tr>
+<tr>
+<td><strong>GraphRAG</strong></td>
+<td>RAG where the retrieval step is a query on a knowledge graph (the question-answering experiment).</td>
+</tr>
+<tr>
+<td><strong>Long context</strong></td>
+<td>Skip retrieval: put all the documents in the prompt.</td>
+</tr>
+<tr>
+<td><strong>Vector RAG</strong></td>
+<td>Split documents into chunks, turn each into a vector (embedding), retrieve the chunks closest to the question.</td>
+</tr>
+<tr>
+<td><strong>Embedding</strong></td>
+<td>A list of numbers representing the meaning of a text; similar texts get nearby vectors.</td>
+</tr>
+<tr>
+<td><strong>Chunk</strong></td>
+<td>A passage of a document (here about 90 words) that is indexed and retrieved on its own.</td>
+</tr>
+<tr>
+<td><strong>Top-k</strong></td>
+<td>The k best-matching chunks (here k = 5).</td>
+</tr>
+<tr>
+<td><strong>Corpus</strong></td>
+<td>The set of documents (here 22).</td>
+</tr>
+<tr>
+<td><strong>Structured / narrative question</strong></td>
+<td>Asks for facts and relationships (<em>which, how many</em>) / asks for reasons and stories (<em>why, what happened</em>).</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>📌 <strong>Ontology v0.3.</strong> <strong>Decisions applied</strong> (from the question-answering experiment’s open questions):
+derived relationships cite their sources (t2), compare against both text approaches (u3), a 22-document corpus (v2),
+structured plus narrative questions (w2).</p>
+<p>💰 Every Claude call is cached on disk (<code>data/corpus/</code>, <code>data/qa/</code>). The whole experiment cost about <strong>$2.40</strong> once; re-running costs nothing.
+🐳 Needs the second Neo4j: <code>docker compose up -d</code> starts both (<code>neo4j-corpus</code> on ports 7475/7688), so the small graph of
+the earlier experiments stays untouched. The first run downloads the embedding model (about 65 MB, to <code>.cache/</code>).</p>
+</blockquote>
+<hr>
+<h2>Before we start — the concepts behind <code>graphrag.py</code></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>The ideas this experiment is built on, one at a time, each with the step where you’ll see it.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Small offline examples (🔢 the embedding model for Concept 3). No Claude, no Neo4j.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>The steps run a comparison. These concepts explain what is being compared, and how to compare LLM systems fairly: useful far beyond graphs.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>the concepts → small examples</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Concept</th>
+<th>In one line</th>
+<th>Seen in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Three ways to give an LLM knowledge</td>
+<td>Query a graph, paste everything, or retrieve similar passages.</td>
+<td>Steps 8–10</td>
+</tr>
+<tr>
+<td>2</td>
+<td>A test set with known truth</td>
+<td>Write the truth first, then generate documents from it.</td>
+<td>Steps 2, 3, 7</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Embeddings and similarity</td>
+<td>Meaning as a vector; “related” as a small angle.</td>
+<td>Step 10</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Chunking, with a header on every chunk</td>
+<td>A passage retrieved alone must still say where and when it’s from.</td>
+<td>Step 10</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Retrieval is ranking: finding vs. collecting</td>
+<td>Top-k finds <em>a</em> passage; it can’t promise <em>all</em> of them.</td>
+<td>Steps 10, 12</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Extraction at scale: one entity list for all documents</td>
+<td>Each document sees the entities already found.</td>
+<td>Step 4</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Conflicts at scale: a policy, not a person</td>
+<td>“The newest document wins”, applied automatically and logged.</td>
+<td>Step 5</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Provenance for derived facts</td>
+<td>A computed relationship inherits the sources it was computed from.</td>
+<td>Step 6</td>
+</tr>
+<tr>
+<td>9</td>
+<td>A fair comparison</td>
+<td>Same questions, same answer key, same judge, a mix of question types.</td>
+<td>Steps 7, 11</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Cost and scale</td>
+<td>What each approach sends to the LLM, and how that grows with the corpus.</td>
+<td>Step 13</td>
+</tr>
+</tbody>
+</table>
+<h3>Concept 1 — Three ways to give an LLM knowledge</h3>
+<p>An LLM doesn’t know Acme’s documents. Something must put the relevant knowledge into the prompt:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><strong>A. GraphRAG</strong></th>
+<th><strong>B. Long context</strong></th>
+<th><strong>C. Vector RAG</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Before any question</td>
+<td>extract facts, validate, load a graph (the earlier experiments)</td>
+<td>nothing</td>
+<td>split into chunks, embed them</td>
+</tr>
+<tr>
+<td>Per question</td>
+<td>LLM writes a query → database returns rows → LLM answers</td>
+<td>paste <strong>all</strong> documents + question</td>
+<td>find the k most similar chunks → paste them + question</td>
+</tr>
+<tr>
+<td>What the LLM reads</td>
+<td>rows (facts)</td>
+<td>everything</td>
+<td>a few passages</td>
+</tr>
+<tr>
+<td>Natural strength</td>
+<td>counting, joining, multi-hop, “all X that…”</td>
+<td>anything that’s in the text</td>
+<td>finding <em>the</em> passage about something</td>
+</tr>
+<tr>
+<td>Natural weakness</td>
+<td>anything the ontology doesn’t model</td>
+<td>cost and limits as the corpus grows</td>
+<td>questions whose answer is spread over many passages</td>
+</tr>
+</tbody>
+</table>
+<pre><code>A  question ─► 🤖 Cypher ─► 🗄️ graph ─► rows ──────────────┐
+B  question ─► (all 22 documents) ─────────────────────────┼─► 🤖 answer
+C  question ─► 🔢 embed ─► nearest 5 chunks ───────────────┘
+</code></pre>
+<h3>Concept 2 — A test set with known truth</h3>
+<p>To grade answers you need to know the right answer. If the answer key came from one of the pipelines (say, reference queries on the graph,
+as in the question-answering experiment), that pipeline would be graded against itself. So the order is reversed:</p>
+<ol>
+<li>🧑 write a <strong>scenario</strong>: what “really” happened, event by event, with exact facts (<code>data/corpus/scenario.json</code>);</li>
+<li>🤖 let Claude write <strong>realistic documents</strong> from it: emails, memos, reports;</li>
+<li>🧑 write the <strong>answer key</strong> from the scenario, not from any document or pipeline (<code>data/corpus/answer_key.json</code>).</li>
+</ol>
+<p>A generated document can drop or add facts, so each one is <strong>fact-checked</strong>: every brief lists strings that must appear
+(identifiers, numbers, dates). Here’s the check on a sloppy version of a document:</p>
+<pre><code class="language-python">from myontograph import graphrag as gr
+
+scenario = gr.load_scenario()
+brief = next(b for b in scenario[&quot;documents&quot;] if b[&quot;id&quot;] == &quot;voltcells_sh1080&quot;)
+print(&quot;Facts in the brief:&quot;, *brief[&quot;facts&quot;], sep=&quot;\n   &quot;)
+sloppy = &quot;Hi Acme, we shipped SH-1080 from Poznań yesterday with 25 000 cells. It's on its way to Lyon.&quot;
+print(&quot;\nMust include:&quot;, brief[&quot;must_include&quot;])
+print(&quot;Missing from the sloppy text:&quot;, gr.missing_facts(sloppy, brief))
+</code></pre>
+<pre><code class="language-text">Facts in the brief:
+   Shipment SH-1080 left the VoltCells warehouse in Poznań on 22 June 2026, carrying 25,000 CL-21700 cells to the Acme plant in Lyon; its status is in transit.
+
+Must include: ['SH-1080', '25,000', 'Poznań', '22 June 2026', 'in transit']
+Missing from the sloppy text: ['22 June 2026', 'in transit']
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> “25 000” counts as <code>25,000</code> (numbers are compared without separators), but the date and the status are missing,
+so this text would be rejected. The check only catches <strong>missing</strong> facts; facts Claude <em>adds</em> are caught by reading (the writer is told not to add any).</p>
+</blockquote>
+<h3>Concept 3 — Embeddings and similarity</h3>
+<p>An <strong>embedding model</strong> turns a text into a vector (here 384 numbers) so that texts with similar meaning get similar vectors.
+<strong>Cosine similarity</strong> (1 = same direction, 0 = unrelated) then measures relatedness, without any shared words being needed.</p>
+<pre><code class="language-python">import warnings
+warnings.filterwarnings(&quot;ignore&quot;, message=&quot;IProgress not found&quot;)   # a harmless progress-bar notice
+import numpy as np
+from fastembed import TextEmbedding
+
+model = TextEmbedding(gr.EMBED_MODEL, cache_dir=str(gr.EMBED_DIR))
+texts = [&quot;VoltCells supplies the 21700 battery cells.&quot;,
+         &quot;Which company provides our Li-ion cells?&quot;,
+         &quot;Shipment SH-1042 was held at the German border.&quot;,
+         &quot;The weather in Lyon was sunny.&quot;]
+v = np.array(list(model.embed(texts)))
+v = v / np.linalg.norm(v, axis=1, keepdims=True)
+print(f&quot;each text -&gt; a vector of {v.shape[1]} numbers\n&quot;)
+sim = v @ v.T
+for i, t in enumerate(texts):
+    print(f&quot;{t[:48]:&lt;50}&quot;, &quot;  &quot;.join(f&quot;{s:.2f}&quot; for s in sim[i]))
+</code></pre>
+<pre><code class="language-text">each text -&gt; a vector of 384 numbers
+
+VoltCells supplies the 21700 battery cells.        1.00  0.70  0.49  0.40
+Which company provides our Li-ion cells?           0.70  1.00  0.42  0.31
+Shipment SH-1042 was held at the German border.    0.49  0.42  1.00  0.52
+The weather in Lyon was sunny.                     0.40  0.31  0.52  1.00
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> The question <em>“Which company provides our Li-ion cells?”</em> is closest to the VoltCells sentence (no word in common
+except “cells”), and far from the weather. That is what vector search exploits. Note what similarity is <strong>not</strong>: it doesn’t know that
+VoltCells is <em>the only</em> supplier, or count anything. It measures <em>aboutness</em>.</p>
+</blockquote>
+<h3>Concept 4 — Chunking, with a header on every chunk</h3>
+<p>Whole documents are too coarse to retrieve (one email may cover three topics), so they’re split into <strong>chunks</strong> of whole paragraphs,
+about 90 words each. A chunk retrieved on its own loses its context: <em>“Its status is now delayed”</em>… which shipment? Which date?
+So each chunk starts with a short <strong>header</strong>: document id, date and sender. (This is often called <em>contextual chunk headers</em>.)</p>
+<pre><code class="language-python">corpus = gr.load_corpus(scenario)
+chunks = gr.chunk_corpus(corpus)
+print(f&quot;{len(corpus)} documents -&gt; {len(chunks)} chunks\n&quot;)
+print(next(c for c in chunks if c[&quot;doc&quot;] == &quot;nordcell_sh1085&quot;)[&quot;text&quot;])
+</code></pre>
+<pre><code class="language-text">22 documents -&gt; 64 chunks
+
+[nordcell_sh1085 | 3 June 2026 | Nordcell AB logistics, Västerås]
+Subject: Shipment SH-1085 – delay notice
+Dear Acme Bikes purchasing team,
+I am writing with an update on shipment SH-1085, our first Nordcell shipment to Acme Bikes.
+SH-1085 left the Nordcell warehouse in Västerås today, 3 June 2026. It is carrying 10,000 CL-21700 cells bound for your plant in Porto. Unfortunately, its status is now delayed.
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Without the first line, this passage wouldn’t say who wrote it or when, and <em>“today”</em> or <em>“this shipment”</em>
+would be ambiguous. The header costs a few words per chunk and lets the answerer reason about time and source.</p>
+</blockquote>
+<h3>Concept 5 — Retrieval is ranking: finding vs. collecting</h3>
+<p>Vector search returns the <strong>k most similar</strong> chunks, ranked. That works for <strong>finding</strong> (<em>“why was SH-1042 delayed?”</em>: one passage holds the answer).
+It’s weak for <strong>collecting</strong> (<em>“which suppliers provide parts for the E-Bike X1?”</em>): the answer is spread over many documents, the passages
+that mention the bike may not mention suppliers, and nothing guarantees that <em>all</em> relevant passages make the top 5.
+A database query has no such limit: <code>MATCH … RETURN</code> returns <strong>every</strong> match. You’ll see both behaviours in Steps 10 and 12.</p>
+<h3>Concept 6 — Extraction at scale: one entity list for all documents</h3>
+<p>With 22 documents, the same thing is mentioned many times: <em>“VoltCells Ltd”</em>, <em>“VoltCells Sp. z o.o.”</em>, <em>“our cell supplier”</em>.
+If each document were extracted alone, each would invent its own ids and the graph would hold many VoltCells.
+So documents are extracted <strong>in time order</strong>, and each extraction receives the <strong>entities found so far</strong> with their ids
+(the same <code>known_entities</code> mechanism as the extraction experiment, now for the whole corpus). The list grows as new things appear.</p>
+<h3>Concept 7 — Conflicts at scale: a policy, not a person</h3>
+<p>In the validation experiment, a person decided each conflict. With many documents, facts change over time
+(SH-1042 was <em>in transit</em>, then <em>delayed</em>, then <em>delivered</em>) and a person can’t review every one. So a <strong>policy</strong> decides:
+<strong>the most recent document wins</strong> (an undated document counts as the oldest). Every decision is logged with its reason, and anything
+a policy can’t fix (wrong type, wrong datatype) is <strong>quarantined</strong>: removed from the graph but kept for a human.</p>
+<pre><code class="language-python">toy = [{&quot;entity&quot;: &quot;sh_1042&quot;, &quot;property&quot;: &quot;status&quot;, &quot;values&quot;: [
+        {&quot;value&quot;: &quot;in transit&quot;, &quot;sources&quot;: [{&quot;document&quot;: &quot;story&quot;}]},
+        {&quot;value&quot;: &quot;delayed&quot;,    &quot;sources&quot;: [{&quot;document&quot;: &quot;email&quot;}]},
+        {&quot;value&quot;: &quot;delivered&quot;,  &quot;sources&quot;: [{&quot;document&quot;: &quot;customs_release&quot;}]}]}]
+decisions, notes = gr.resolve_by_recency(toy, gr.document_dates(scenario))
+print(decisions)
+print(notes[0])
+</code></pre>
+<pre><code class="language-text">{('sh_1042', 'status'): 'delivered'}
+sh_1042.status: keep 'delivered' (customs_release, newest)  over  'delayed' (email), 'in transit' (story)
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> The policy keeps <code>delivered</code> because the goods-receipt note of 27 March is the newest. It’s a good default for
+<em>states</em> (a status, a current price). It would be wrong for facts that are true <em>at different times</em>; that’s why lead times are modelled
+as dated agreement versions (<code>validFrom</code>, decision h) instead of one value that gets overwritten.</p>
+</blockquote>
+<h3>Concept 8 — Provenance for derived facts</h3>
+<p><code>SUPPLIES</code> is <strong>derived</strong>: it’s computed from <code>HAS_AGREEMENT</code> + <code>COVERS_PART</code> (the property chain). In the question-answering experiment,
+derived relationships had no <code>sources</code>, so answers like <em>“VoltCells supplies the cells”</em> couldn’t cite a document. Decision t fixes this:
+a derived relationship <strong>inherits</strong> the sources and evidence of the relationships it was computed from.</p>
+<pre><code class="language-python">from myontograph import graphdb as gdb
+from myontograph.ontology import load_ontology
+
+onto = load_ontology()
+print(gdb.derived_cypher(&quot;supplies&quot;, onto.properties[&quot;supplies&quot;].chain, with_sources=True))
+</code></pre>
+<pre><code class="language-text">MATCH (x)-[r1:HAS_AGREEMENT]-&gt;(n1)-[r2:COVERS_PART]-&gt;(y)
+WITH x, y, collect(DISTINCT n1.id) AS via,
+     reduce(acc = [], l IN collect(r1.sources) + collect(r2.sources) | acc + coalesce(l, [])) AS s,
+     reduce(acc = [], l IN collect(r1.evidence) + collect(r2.evidence) | acc + coalesce(l, [])) AS e
+MERGE (x)-[r:SUPPLIES]-&gt;(y)
+SET r.derived = true, r.via = via, r.rule = 'hasAgreement o coversPart',
+    r.sources = [i IN range(0, size(s) - 1) WHERE NOT s[i] IN s[0..i] | s[i]],
+    r.evidence = [i IN range(0, size(e) - 1) WHERE NOT e[i] IN e[0..i] | e[i]]
+RETURN count(r) AS created
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> The same rule as before (<code>MATCH</code> the chain, <code>MERGE</code> the derived relationship), plus two lines that collect the
+<code>sources</code> and <code>evidence</code> of every relationship along the chain and keep each value once. <strong>Provenance is part of the derivation rule.</strong></p>
+</blockquote>
+<h3>Concept 9 — A fair comparison</h3>
+<p>Comparing AI systems is easy to get wrong. The rules used here:</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>How</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Same questions</td>
+<td>13 questions for every approach</td>
+<td>otherwise you compare question difficulty</td>
+</tr>
+<tr>
+<td>An independent answer key</td>
+<td>written from the scenario (Concept 2)</td>
+<td>no approach is graded against itself</td>
+</tr>
+<tr>
+<td>The same grader</td>
+<td>one judge prompt, one rubric</td>
+<td>differences come from the answers, not the grading</td>
+</tr>
+<tr>
+<td>Two scores</td>
+<td><strong>mention recall</strong> (are the key’s must-mention words in the answer?) and an <strong>LLM judge</strong> (does it state the key’s facts?)</td>
+<td>recall is objective but literal; the judge understands wording but is an LLM (the question-answering experiment, Step 10)</td>
+</tr>
+<tr>
+<td>A mix of question types</td>
+<td>8 <strong>structured</strong> (the competency questions), 4 <strong>narrative</strong>, 1 <strong>hybrid</strong></td>
+<td>each approach has natural strengths; a fair test includes both kinds</td>
+</tr>
+<tr>
+<td>Same model, same “today”</td>
+<td><code>claude-opus-5-5</code>, today = 30 June 2026</td>
+<td>time-dependent questions mean the same thing for everyone</td>
+</tr>
+</tbody>
+</table>
+<h3>Concept 10 — Cost and scale</h3>
+<p>What each approach sends to the LLM <strong>per question</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Prompt contains</th>
+<th>Grows with the corpus?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A. GraphRAG</td>
+<td>the schema (+ a list of names) and the question; then the rows</td>
+<td>slowly: only the name list grows</td>
+</tr>
+<tr>
+<td>B. Long context</td>
+<td><strong>every document</strong></td>
+<td><strong>linearly</strong>: double the documents, double the prompt</td>
+</tr>
+<tr>
+<td>C. Vector RAG</td>
+<td>k chunks</td>
+<td>no: always k chunks</td>
+</tr>
+</tbody>
+</table>
+<p>At 22 documents (about 4,400 words) everything fits easily, so B is cheap. At thousands of documents it stops fitting, or costs dollars
+per question. Step 13 measures the prompt sizes. <em>(Price of <code>claude-opus-5-5</code>: $4 per million input tokens, $20 per million output tokens;
+a token is about ¾ of a word.)</em></p>
+<p>Now, the steps.</p>
+<hr>
+<h2>Step 1 — Set up: the ontology, the scenario, and the corpus database</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Load ontology v0.3 and the scenario, and connect to the <strong>second</strong> Neo4j database (port 7688).</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python, 🗄️ Neo4j</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>The corpus graph must not overwrite the small graph that the Neo4j and question-answering experiments use.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>files → <code>onto</code>, <code>scenario</code>, <code>driver</code></td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">import json
+
+AS_OF = scenario[&quot;as_of&quot;]                      # &quot;today&quot; for every approach
+driver = gdb.connect(gdb.CORPUS_URI_DEFAULT)   # bolt://localhost:7688 (docker compose service: neo4j-corpus)
+print(&quot;Today is&quot;, AS_OF)
+print(gdb.run(driver, &quot;CALL dbms.components() YIELD name, versions RETURN name, versions&quot;))
+</code></pre>
+<pre><code class="language-text">Today is 2026-06-30
+[{'name': 'Neo4j Kernel', 'versions': ['5.26.34']}]
+</code></pre>
+<hr>
+<h2>Step 2 — The scenario: what really happened</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Look at the ground truth: one brief per document, March to June 2026.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🧑 written by hand; 🐍 printed</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Everything else is measured against this: the documents are generated from it, the answer key is written from it.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td><code>scenario.json</code> → a timeline</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">for b in scenario[&quot;documents&quot;]:
+    facts = len(b.get(&quot;facts&quot;, [])) if not b.get(&quot;file&quot;) else &quot;-&quot;
+    print(f&quot;{b['date'] or 'undated':&lt;11} {b['id']:&lt;22} {b['kind']:&lt;34} facts: {facts}&quot;)
+</code></pre>
+<pre><code class="language-text">undated     story                  company overview                   facts: -
+2026-03-20  email                  supplier email                     facts: -
+2026-03-25  ferro_leadtime         supplier email                     facts: 2
+2026-03-27  customs_release        goods-receipt note (internal email) facts: 3
+2026-04-02  sh1051_delivered       goods-receipt email                facts: 1
+2026-04-03  meeting_second_source  meeting notes                      facts: 2
+2026-04-08  circuitra_sh1060       supplier email                     facts: 2
+2026-04-10  rhone_freight          carrier email                      facts: 0
+2026-04-14  nordcell_agreement     purchasing memo                    facts: 2
+2026-04-17  lyon_weekly_apr        plant weekly report                facts: 2
+2026-04-20  cargo_k3_launch        press release                      facts: 2
+2026-04-28  driveco_sh1070         supplier email                     facts: 2
+2026-05-12  alu_tech_sh1075        supplier email                     facts: 2
+2026-05-18  velo_complaint         customer email                     facts: 0
+2026-05-20  porto_weekly_may       plant weekly report                facts: 2
+2026-06-01  krakow_warehouse       internal announcement              facts: 2
+2026-06-03  nordcell_sh1085        supplier email                     facts: 1
+2026-06-10  driveco_leadtime       supplier email                     facts: 1
+2026-06-15  circuitra_leadtime     supplier email                     facts: 1
+2026-06-20  ferro_quality          supplier email                     facts: 0
+2026-06-22  voltcells_sh1080       supplier email                     facts: 1
+2026-06-26  q2_review              quarterly review summary           facts: 0
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> 2 existing documents (the overview and VoltCells’ email) plus 20 new events: a second cell supplier (Nordcell),
+lead-time changes (some already in force, one only from 1 July), new shipments and their deliveries, a new product (Cargo K3), a new
+warehouse in Kraków, a quality problem, a customer complaint. Some briefs have <strong>no facts</strong> at all, only <em>context</em> (<code>rhone_freight</code>,
+<code>velo_complaint</code>, <code>ferro_quality</code>): they carry information the ontology can’t hold (prices, complaints, reasons). Those are there on purpose.</p>
+</blockquote>
+<hr>
+<h2>Step 3 — Claude writes the documents</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Generate one realistic document per brief, then fact-check each against its must-include list.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🤖 Claude writes (low effort, cached in <code>data/corpus/documents/</code>); 🐍 checks</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Realistic text: facts are stated in different words, mixed with greetings, reasons and noise, as in real email.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>20 briefs → 20 documents</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">written = {}
+for b in scenario[&quot;documents&quot;]:
+    if not b.get(&quot;file&quot;):
+        written[b[&quot;id&quot;]], _ = gr.generate_document(b)
+problems = {d: gr.missing_facts(t, next(b for b in scenario[&quot;documents&quot;] if b[&quot;id&quot;] == d)) for d, t in written.items()}
+print(f&quot;{len(written)} documents written, {sum(len(t.split()) for t in written.values())} words; &quot;
+      f&quot;missing facts: {({d: m for d, m in problems.items() if m}) or 'none'}\n&quot;)
+print(written[&quot;lyon_weekly_apr&quot;])
+</code></pre>
+<pre><code class="language-text">20 documents written, 3915 words; missing facts: none
+
+Document: lyon_weekly_apr
+Date: 17 April 2026
+Type: plant weekly report
+From: Acme plant in Lyon
+To: Acme Bikes operations
+
+Subject: Lyon Plant Weekly Report – Week ending 17 April 2026
+
+Hello team,
+
+Here is this week's update from the Lyon plant.
+
+Inbound shipments
+Shipment SH-1060 arrived at the Lyon plant on 15 April 2026. It carried 3,000 BMS-12 boards from Circuitra, and its status is now delivered. At incoming inspection, 2% of the BMS-12 boards (60 boards) failed the electrical test. We have sent those boards back to Circuitra.
+
+Production
+Production of the E-Bike X1 is back to normal after the two-day stop in March. The line is running steadily, and we have no open issues to report this week.
+
+Inventory
+The Lyon plant continues to keep buffer stock of CL-21700 cells and HM-250 hub motors. This buffer helps protect the line against supply disruptions.
+
+Please contact me if you need more detail on the returned boards or the inspection results.
+
+Best regards,
+Claire
+Lyon Plant
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Every document contains its required facts. The Lyon weekly report mixes a <strong>fact the ontology can hold</strong>
+(SH-1060 delivered, buffer stock) with <strong>facts it can’t</strong> (60 boards failed inspection; production back to normal). That mix is what
+makes the comparison interesting.</p>
+</blockquote>
+<hr>
+<h2>Step 4 — Extract the facts from all 22 documents</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Run ontology-guided extraction on each document in time order, passing the entities found so far.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🤖 Claude extracts (high effort; cached); 🐍 keeps the growing entity list</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>One shared entity list keeps the graph from holding five versions of VoltCells (Concept 6).</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>22 documents → 22 extractions</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">extractions = gr.extract_corpus(corpus, onto)
+seen = set()
+for d, r in extractions.items():
+    ids = {e.id for e in r.entities}
+    new = ids - seen
+    seen |= ids
+    print(f&quot;{d:&lt;22} {len(r.entities):&gt;3} entities ({len(new):&gt;2} new)  {len(r.relations):&gt;3} relations  {len(r.attributes):&gt;3} attributes&quot;)
+print(f&quot;\n{len(seen)} distinct entities in total&quot;)
+</code></pre>
+<pre><code class="language-text">story                   43 entities (43 new)   49 relations   17 attributes
+email                   11 entities ( 4 new)   13 relations   10 attributes
+ferro_leadtime           7 entities ( 1 new)    6 relations    3 attributes
+customs_release          6 entities ( 0 new)    4 relations    2 attributes
+sh1051_delivered         8 entities ( 0 new)    7 relations    2 attributes
+meeting_second_source    7 entities ( 3 new)    3 relations    3 attributes
+circuitra_sh1060         9 entities ( 2 new)    7 relations    4 attributes
+rhone_freight            3 entities ( 1 new)    1 relations    0 attributes
+nordcell_agreement       8 entities ( 2 new)    6 relations    2 attributes
+lyon_weekly_apr          9 entities ( 0 new)    7 relations    2 attributes
+cargo_k3_launch          6 entities ( 1 new)    5 relations    2 attributes
+driveco_sh1070           9 entities ( 2 new)    6 relations    5 attributes
+alu_tech_sh1075          8 entities ( 2 new)    7 relations    4 attributes
+velo_complaint           3 entities ( 0 new)    0 relations    0 attributes
+porto_weekly_may         6 entities ( 0 new)    4 relations    2 attributes
+krakow_warehouse         5 entities ( 2 new)    4 relations    1 attributes
+nordcell_sh1085          9 entities ( 2 new)    7 relations    5 attributes
+driveco_leadtime         5 entities ( 1 new)    2 relations    3 attributes
+circuitra_leadtime       7 entities ( 2 new)    4 relations    3 attributes
+ferro_quality            3 entities ( 0 new)    0 relations    0 attributes
+voltcells_sh1080         8 entities ( 1 new)    7 relations    5 attributes
+q2_review               10 entities ( 0 new)    4 relations    0 attributes
+
+69 distinct entities in total
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Most documents introduce only <strong>0–3 new</strong> entities: the rest are reused ids (VoltCells, the Lyon plant, the cell part).
+That’s entity resolution working through the <code>known_entities</code> list. Documents with no ontology facts (<code>rhone_freight</code>, <code>velo_complaint</code>,
+<code>ferro_quality</code>) yield almost nothing: what they say simply has no place in the ontology.</p>
+</blockquote>
+<hr>
+<h2>Step 5 — Validate, and resolve conflicts with a policy</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Merge the 22 extractions, validate with the SHACL shapes from the ontology, let the <em>newest document wins</em> policy settle conflicts, quarantine anything else, validate again.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 SHACL validation (the validation experiment) + the policy</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>At this scale a person can’t decide every conflict (Concept 7), but every decision must stay visible.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>22 extractions → one valid graph + a decision log</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph import extraction, validation
+
+graphs, mech = [], []
+for d, r in extractions.items():
+    g, p = extraction.to_graph(r, onto)
+    graphs.append(g); mech += [f&quot;{d}: {x}&quot; for x in p]
+merged = extraction.merge(graphs)
+shapes = validation.shapes_from_ontology(onto)
+ok, violations = validation.validate(merged, onto, shapes)
+print(f&quot;{len(merged)} triples, {len(mech)} mechanical problems. Valid? {ok}&quot;)
+validation.print_violations(violations)
+
+prov = validation.provenance_index(extractions, onto)
+decisions, notes = gr.resolve_by_recency(validation.conflicts(merged, violations, prov), gr.document_dates(scenario))
+print(&quot;\nDecisions by policy:&quot;, *notes, sep=&quot;\n   &quot;)
+final, quarantined = gr.quarantine(validation.apply_decisions(merged, decisions), violations)
+ok, violations = validation.validate(final, onto, shapes)
+print(f&quot;\nAfter the policy: valid? {ok}. Quarantined for a human: {quarantined or 'nothing'}&quot;)
+gr.save_validated(final, prov)
+</code></pre>
+<pre><code class="language-text">300 triples, 0 mechanical problems. Valid? False
+  ✗ [too many values ] sh_1042.status  →  'status' may have only one value
+  ✗ [too many values ] sh_1060.status  →  'status' may have only one value
+  ✗ [too many values ] sh_1075.status  →  'status' may have only one value
+
+Decisions by policy:
+   sh_1042.status: keep 'delivered' (customs_release, newest)  over  'delayed' (email), 'in transit' (story)
+   sh_1060.status: keep 'delivered' (lyon_weekly_apr, newest)  over  'in transit' (circuitra_sh1060)
+   sh_1075.status: keep 'delivered' (porto_weekly_may, newest)  over  'in transit' (alu_tech_sh1075)
+
+After the policy: valid? True. Quarantined for a human: nothing
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Only <strong>three</strong> conflicts in 22 documents, all shipment statuses that changed over time, each settled by the newest
+document (e.g. SH-1042: <em>in transit</em> in the overview, <em>delayed</em> in the 20 March email, <em>delivered</em> on 27 March). <strong>No lead-time conflicts:</strong>
+every change of terms was extracted as a <strong>new dated agreement</strong> (decision h), so nothing true was overwritten. Nothing needed quarantine.</p>
+</blockquote>
+<hr>
+<h2>Step 6 — Load the graph, with sources on derived relationships</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Load the validated graph into the corpus database (only if it changed), derive <code>SUPPLIES</code> with inherited sources (decision t), and check them.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 the Neo4j mapping from the Neo4j experiment; 🗄️ Neo4j</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>So answers based on derived facts can cite documents (Concept 8).</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>valid graph → Neo4j</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">nodes, rels = gr.load_validated(onto)
+print(f&quot;{len(nodes)} nodes, {len(rels)} relationships:&quot;, gr.load_if_changed(driver, onto, nodes, rels), &quot;\n&quot;)
+for r in gdb.run(driver, &quot;&quot;&quot;MATCH (s:Supplier)-[r:SUPPLIES]-&gt;(p:Part)
+                            RETURN s.name AS supplier, p.name AS part, r.via AS agreements, r.sources AS sources
+                            ORDER BY supplier, part&quot;&quot;&quot;):
+    print(f&quot;{r['supplier']:&lt;22} SUPPLIES {r['part']:&lt;34} via {r['agreements']}\n{'':&lt;32}sources: {r['sources']}&quot;)
+</code></pre>
+<pre><code class="language-text">69 nodes, 106 relationships: unchanged: the database already holds exactly this graph, so nothing was rewritten 
+
+Alu Tech               SUPPLIES aluminium frame FR-AL7             via ['ag_alutech_frames']
+                                sources: ['story']
+Circuitra              SUPPLIES battery management board BMS-12    via ['ag_circuitra_bms_2026_06', 'ag_circuitra_bms']
+                                sources: ['circuitra_leadtime', 'story']
+DriveCo                SUPPLIES hub motor HM-250                   via ['ag_driveco_motors_2026_07', 'ag_driveco_motors']
+                                sources: ['driveco_leadtime', 'q2_review', 'story']
+Ferro Frames           SUPPLIES aluminium frame FR-AL7             via ['ag_ferro_frames', 'ag_ferro_frames_2026_05']
+                                sources: ['ferro_leadtime', 'story']
+Nordcell AB            SUPPLIES Li-ion cell 21700                  via ['ag_nordcell_cells']
+                                sources: ['nordcell_agreement', 'q2_review']
+VoltCells Sp. z o.o.   SUPPLIES Li-ion cell 21700                  via ['ag_voltcells_cells_2026_04', 'ag_voltcells_cells']
+                                sources: ['email', 'meeting_second_source', 'story']
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Six derived <code>SUPPLIES</code> relationships, each now with <strong>sources</strong>. Several have more than one agreement in <code>via</code>:
+the dated versions (e.g. VoltCells’ 21-day and 28-day agreements). <code>load_if_changed</code> compares the database with the validated graph first
+and rewrites only if they differ: rebuilding can change the order in which Neo4j returns rows, and with it the prompts (and cached answers)
+downstream (the question-answering experiment, Step 10).</p>
+</blockquote>
+<hr>
+<h2>Step 7 — The exam: 13 questions and the answer key</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Read the questions and the hand-written answers (true on 30 June 2026).</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🧑 written from the scenario</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>The yardstick for all three approaches (Concepts 2 and 9).</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td><code>answer_key.json</code> → 13 questions</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">key = gr.load_answer_key()
+for k in key:
+    print(f&quot;{k['id']:&lt;4} [{k['type']:&lt;10}] {k['question']}\n     key: {k['answer'][:150]}{'…' if len(k['answer']) &gt; 150 else ''}&quot;)
+</code></pre>
+<pre><code class="language-text">CQ1  [structured] Which suppliers provide parts used, directly or indirectly, in the E-Bike X1?
+     key: Six suppliers: VoltCells (21700 cells), Nordcell (21700 cells, since May 2026), Circuitra (BMS-12 board), Ferro Frames and Alu Tech (FR-AL7 frame), an…
+CQ2  [structured] Which products are at risk if VoltCells stops delivering?
+     key: All three products contain VoltCells' 21700 cells through their battery packs: the E-Bike X1, the City C2 and the Cargo K3. (Nordcell is a second sour…
+CQ3  [structured] What is the lead time of each part in the E-Bike X1, and which is the longest?
+     key: As of 30 June 2026: hub motor HM-250 60 days (DriveCo; 75 days only from 1 July); frame FR-AL7 42 days from Ferro Frames (since 1 May) and 28 days fro…
+CQ4  [structured] Which parts have only one supplier (single-source risk)?
+     key: The HM-250 hub motor (DriveCo) and the BMS-12 board (Circuitra). The cells (VoltCells, Nordcell) and the FR-AL7 frame (Ferro Frames, Alu Tech) have tw…
+CQ5  [structured] Which warehouses store Li-ion cells, and in which city are they?
+     key: Three: the VoltCells warehouse in Wrocław, the VoltCells warehouse in Poznań, and the Nordcell warehouse in Västerås. (The Lyon plant also keeps cells…
+CQ6  [structured] Which shipments are in transit to the Lyon plant, and what do they carry?
+     key: Two: SH-1070 (1,200 HM-250 hub motors from DriveCo's plant in Shenzhen, shipped 28 April) and SH-1080 (25,000 CL-21700 cells from VoltCells' warehouse…
+CQ7  [structured] Which facilities does Acme Bikes operate, and in which countries?
+     key: Four: the plant in Lyon (France), the plant in Porto (Portugal), the central warehouse in Mâcon (France) and the warehouse in Kraków (Poland, opened 1…
+CQ8  [structured] Which shipments left a facility in Poland in March 2026?
+     key: Two: SH-1042 (from the VoltCells warehouse in Wrocław, 3 March) and SH-1051 (from the VoltCells warehouse in Poznań, 18 March).
+N1   [narrative ] Why was shipment SH-1042 delayed, and when did it reach the Lyon plant?
+     key: German customs held it at the border because the dangerous-goods declaration for the lithium cells was incomplete. It was released on 25 March and arr…
+N2   [narrative ] Why did Acme decide to add a second supplier for the 21700 cells, and who was chosen?
+     key: VoltCells was the only source; the customs hold of SH-1042 stopped the Lyon line for two days; and VoltCells raised its lead time from 21 to 28 days b…
+N3   [narrative ] What quality problems with parts were reported between April and June 2026?
+     key: At the Lyon plant's incoming inspection in April, 2% of the BMS-12 boards from shipment SH-1060 (60 boards) failed the electrical test and were sent b…
+N4   [narrative ] What did Velo Distribution complain about?
+     key: That E-Bike X1 deliveries to bike shops were about two weeks late in April and May 2026, which made three bike shops cancel their orders; Velo asked f…
+N5   [hybrid    ] How has the lead time for the 21700 cells changed in 2026, and why?
+     key: VoltCells raised it from 21 to 28 days from 1 April 2026 because of raw-material shortages. Since 1 May 2026 Nordcell is a second source with a 35-day…
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> The 8 competency questions now have <strong>different answers</strong> than in the question-answering experiment: six suppliers
+instead of five, three products at risk (the Cargo K3), cells no longer single-sourced, SH-1042 no longer in transit. Several depend on
+<strong>time</strong> (CQ3: DriveCo’s 75 days apply only from tomorrow). The 5 new questions ask <em>why</em> and <em>what happened</em>.</p>
+</blockquote>
+<hr>
+<h2>Step 8 — Approach A: GraphRAG</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Ask each question through the pipeline of the question-answering experiment, on the corpus graph.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🤖 Claude writes Cypher → 🔒 → 🗄️ Neo4j → 🤖 Claude answers from the rows</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>The approach the whole project builds towards.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>13 questions → 13 answers</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph import qa
+
+docs_about = {b[&quot;id&quot;]: f&quot;{b['kind']}, {b['date'] or 'undated'}&quot; for b in scenario[&quot;documents&quot;]}
+schema = qa.schema_for_llm(onto, driver, derived_sources=True, documents=docs_about)
+answers = {&quot;graph&quot;: {}, &quot;documents&quot;: {}, &quot;vector&quot;: {}}
+prompts = {&quot;graph&quot;: {}, &quot;documents&quot;: {}, &quot;vector&quot;: {}}
+for k in key:
+    t = qa.ask(k[&quot;question&quot;], onto, driver, schema, AS_OF)
+    answers[&quot;graph&quot;][k[&quot;id&quot;]] = t[&quot;answer&quot;][&quot;answer&quot;]
+    prompts[&quot;graph&quot;][k[&quot;id&quot;]] = (len(qa.CYPHER_SYSTEM) + len(qa.cypher_prompt(k[&quot;question&quot;], schema))
+                                 + len(qa.ANSWER_SYSTEM) + len(json.dumps(t[&quot;rows&quot;], ensure_ascii=False)) + len(t[&quot;attempts&quot;][-1][&quot;cypher&quot;]))
+    retry = &quot;  (after 1 retry)&quot; if len(t[&quot;attempts&quot;]) &gt; 1 else &quot;&quot;
+    print(f&quot;{k['id']:&lt;4} {answers['graph'][k['id']][:160]}{retry}&quot;)
+</code></pre>
+<pre><code class="language-text">CQ1  Six suppliers provide parts used in the E-Bike X1: Alu Tech (aluminium frame FR-AL7; story), Ferro Frames (aluminium frame FR-AL7; ferro_leadtime, story), Circu  (after 1 retry)
+CQ2  Three products use the Li-ion cell 21700 that VoltCells supplies: Cargo K3, City C2 and E-Bike X1. The risk is mitigated because none of them is single-sourced.  (after 1 retry)
+CQ3  Lead times for E-Bike X1 parts, by supplier: hub motor HM-250 is 60 days from DriveCo (driveco_leadtime, story). The aluminium frame FR-AL7 is 42 days from Ferr
+CQ4  Two parts are single-sourced: the battery management board BMS-12, supplied only by Circuitra (sources: circuitra_leadtime, story), and the hub motor HM-250, su
+CQ5  Three warehouses store Li-ion cell 21700: the Nordcell warehouse in Västerås (source: nordcell_agreement), the VoltCells warehouse in Poznań (source: email), an
+CQ6  Two shipments are in transit to the Acme plant in Lyon. SH-1070 carries 1,200 hub motors HM-250 from the DriveCo plant in Shenzhen and shipped on 2026-04-28 (so
+CQ7  Acme Bikes operates four facilities: in France, the Acme plant in Lyon (sources: lyon_weekly_apr, story, voltcells_sh1080) and the Acme central warehouse in Mâc
+CQ8  Two shipments left Polish facilities in March 2026: (1) SH-1042 on 2026-03-03 from the VoltCells warehouse in Wrocław to the Acme plant in Lyon, carrying 20,000
+N1   The results do not say why SH-1042 was delayed; no delay cause is recorded in the graph. What they do show: SH-1042 carried 20,000 Li-ion 21700 cells and left t
+N2   The results suggest Acme added a second source because VoltCells Sp. z o.o. was its only supplier of the 21700 cells and raised its lead time from 21 to 28 days
+N3   The graph contains no answer: the query found no parts with quality-related issues (such as defects, cracks, rejects or returns) reported in the April–June 2026  (after 1 retry)
+N4   The graph contains no answer: the query returned no results for anything sourced from a Velo Distribution complaint, so there is no recorded information about w
+N5   VoltCells Sp. z o.o. raised the lead time for the Li-ion cell 21700 from 21 to 28 days, effective 1 April 2026 (sources: email, meeting_second_source, story). A
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> The structured questions get precise answers, with sources (now including the derived <code>SUPPLIES</code> facts).
+The narrative questions get partial answers at best: the graph knows SH-1042 was <em>delivered</em>, not <em>why</em> it was late.
+Three questions needed the one retry (decision s): the first query failed in Neo4j and Claude fixed it from the error message.</p>
+</blockquote>
+<hr>
+<h2>Step 9 — Approach B: all documents in the prompt</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Paste all 22 documents (about 4,400 words) into the prompt with each question.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🤖 Claude reads everything and answers</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>The simplest possible baseline: no extraction, no database, no retrieval.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>13 questions + 22 documents → 13 answers</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">for k in key:
+    a, _, prompt = gr.answer_from_documents(k[&quot;question&quot;], corpus, AS_OF)
+    answers[&quot;documents&quot;][k[&quot;id&quot;]] = a.answer
+    prompts[&quot;documents&quot;][k[&quot;id&quot;]] = len(prompt) + len(gr.TEXT_SYSTEM)
+    print(f&quot;{k['id']:&lt;4} {a.answer[:160]}&quot;)
+</code></pre>
+<pre><code class="language-text">CQ1  The E-Bike X1 is built from a BP-500 battery pack (made of CL-21700 cells and a BMS-12 board), an FR-AL7 frame and an HM-250 hub motor. Today these parts come f
+CQ2  VoltCells supplies the CL-21700 cells, which go into both battery packs. The products at risk are the E-Bike X1 (BP-500, Lyon), the City C2 (BP-300, Porto) and 
+CQ3  As of today, the E-Bike X1 part lead times are:
+- Hub motor HM-250 (DriveCo): 60 days, rising to 75 days from 1 July 2026 (tomorrow).
+- Frame FR-AL7: 42 days fr
+CQ4  As of today, two purchased parts have only one supplier: the HM-250 hub motor, sourced only from DriveCo in Shenzhen, and the BMS-12 battery management board, s
+CQ5  Three warehouses store CL-21700 Li-ion cells: VoltCells' warehouse in Wrocław, Poland; VoltCells' second warehouse in Poznań, Poland (opened March 2026, now als
+CQ6  Two shipments are in transit to Lyon according to the latest documents. SH-1080 left VoltCells' Poznań warehouse on 22 June 2026 carrying 25,000 CL-21700 cells,
+CQ7  Acme Bikes operates four facilities: the Lyon plant in France (assembles the E-Bike X1), the Porto plant in Portugal (builds the City C2 and the upcoming Cargo 
+CQ8  Two shipments left Polish facilities in March 2026: SH-1042, which departed VoltCells' Wrocław warehouse on 3 March 2026 with 20,000 CL-21700 cells for the Lyon
+N1   SH-1042 (20,000 CL-21700 cells from VoltCells' Wrocław warehouse) was held by German customs at the border because the dangerous-goods declaration for the lithi
+N2   At a purchasing meeting on 3 April 2026, Acme decided to qualify a second source because VoltCells was its only supplier of CL-21700 cells, which left it expose
+N3   The only part quality problem reported in that period was with BMS-12 boards from Circuitra: at incoming inspection of shipment SH-1060 at the Lyon plant (deliv
+N4   On 18 May 2026, Velo Distribution complained that E-Bike X1 deliveries to its bike shop customers arrived about two weeks late in April and May 2026. It said th
+N5   VoltCells, the original sole source of the 21700 cells, raised its lead time from 21 to 28 days on 1 April 2026 because of raw-material shortages. To cut its re
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Fluent, complete answers to both kinds of question, including the <em>why</em> questions and the time-dependent ones
+(it noticed that DriveCo’s 75 days start tomorrow). At this size, reading everything is easy for the model.</p>
+</blockquote>
+<hr>
+<h2>Step 10 — Approach C: vector RAG</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Embed the 64 chunks once; for each question retrieve the 5 most similar chunks and answer from those only.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🔢 the embedding model finds chunks; 🤖 Claude answers from them</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>The most common RAG design in practice.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>13 questions → 5 chunks each → 13 answers</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">index = gr.VectorIndex(chunks)
+print(&quot;Retrieved for CQ1 (&quot;, key[0][&quot;question&quot;], &quot;):&quot;)
+for score, c in index.search(key[0][&quot;question&quot;], 5):
+    print(f&quot;   {score:.2f}  {c['doc']:&lt;20} {c['text'].splitlines()[1][:80]}&quot;)
+print()
+for k in key:
+    a, _, prompt, hits = gr.answer_from_chunks(k[&quot;question&quot;], index, AS_OF)
+    answers[&quot;vector&quot;][k[&quot;id&quot;]] = a.answer
+    prompts[&quot;vector&quot;][k[&quot;id&quot;]] = len(prompt) + len(gr.CHUNK_SYSTEM)
+    print(f&quot;{k['id']:&lt;4} {a.answer[:160]}&quot;)
+</code></pre>
+<pre><code class="language-text">Retrieved for CQ1 ( Which suppliers provide parts used, directly or indirectly, in the E-Bike X1? ):
+   0.75  story                Each E-Bike X1 is built from a battery pack (BP-500), an aluminium frame (FR-AL7
+   0.74  story                # Acme Bikes — supply chain overview (fictional)
+   0.73  velo_complaint       We value our partnership with Acme and want to keep the E-Bike X1 strong in our 
+   0.73  lyon_weekly_apr      Production
+   0.70  velo_complaint       Subject: Late E-Bike X1 deliveries and request for compensation
+
+CQ1  The excerpts don't name any suppliers. They only list the parts used in the E-Bike X1. Directly, it uses the BP-500 battery pack, the FR-AL7 aluminium frame and
+CQ2  The excerpts don't name specific finished products or bike models. They show that VoltCells is Acme's only source for its 21700 battery cells (CL-21700), so any
+CQ3  The excerpts only give a lead time for one E-Bike X1 part: the FR-AL7 aluminium frame from Ferro Frames. It has been 42 days since 1 May 2026, up from 35 days, 
+CQ4  Based on the excerpts, the parts that still appear to be single-sourced are the hub motors from DriveCo in Shenzhen, with a 60-day lead time that is rising from
+CQ5  Three warehouses store 21700 Li-ion cells (CL-21700): VoltCells' warehouse in Wrocław, Poland; VoltCells' second warehouse in Poznań, Poland (opened by March 20
+CQ6  As of today, only SH-1080 is in transit to Lyon. It carries 25,000 CL-21700 cells from VoltCells and left their Poznań warehouse on 22 June 2026. SH-1042 (20,00
+CQ7  Acme Bikes runs four facilities: an assembly plant in Lyon, France (builds the E-Bike X1); a smaller plant in Porto, Portugal (builds the City C2 and, since its
+CQ8  Two shipments: SH-1051 left VoltCells' Poznań warehouse in Poland on 18 March 2026 with 15,000 cells for Porto. SH-1042 left VoltCells' Wrocław warehouse on 3 M
+N1   SH-1042 (20,000 21700 lithium cells from VoltCells) was held by German customs at the border because its dangerous-goods declaration for the lithium cells was i
+N2   Nordcell AB, a cell maker in Västerås, Sweden, was chosen at the 3 April 2026 purchasing meeting. The meeting notes don't give a reason for the decision. The la
+N3   The only parts quality problem in the excerpts involves Circuitra's BMS-12 boards. Shipment SH-1060 reached Lyon on 15 April 2026 with 3,000 boards, and 2% of t
+N4   On 18 May 2026, Velo Distribution complained that E-Bike X1 deliveries to its bike shop customers in April and May 2026 arrived about two weeks late. Because of
+N5   VoltCells' lead time for 21700 cells went from 21 days to 28 days, effective 1 April 2026. VoltCells said this was due to raw-material shortages. Separately, si
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> For CQ1 the search finds passages <em>about the E-Bike X1</em> (its parts, a complaint about late deliveries), but not the
+passages that name the <strong>suppliers</strong>, which never mention the bike. So the answerer, honestly, says the excerpts don’t name suppliers.
+That’s Concept 5: similarity finds <em>a</em> relevant passage, not <em>all</em> the facts a question needs. The narrative questions, where one passage holds the answer, go well.</p>
+</blockquote>
+<hr>
+<h2>Step 11 — Grade all three approaches</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Score every answer two ways against the key: mention recall and the LLM judge.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 recall; 🤖 Claude as judge (one rubric for all)</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>A fair comparison (Concept 9).</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>39 answers → scores</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from collections import Counter
+
+scores = {}
+for k in key:
+    for approach in answers:
+        j, _ = gr.judge(k[&quot;question&quot;], k[&quot;answer&quot;], answers[approach][k[&quot;id&quot;]])
+        recall, missing = gr.mention_recall(answers[approach][k[&quot;id&quot;]], k[&quot;must_mention&quot;])
+        scores[(k[&quot;id&quot;], approach)] = {&quot;verdict&quot;: j.verdict, &quot;recall&quot;: recall, &quot;missing&quot;: missing, &quot;reason&quot;: j.reason}
+
+short = {&quot;correct&quot;: &quot;✓&quot;, &quot;partially_correct&quot;: &quot;~&quot;, &quot;incorrect&quot;: &quot;✗&quot;}
+print(f&quot;{'':&lt;5}{'type':&lt;11}&quot; + &quot;&quot;.join(f&quot;{a:&lt;22}&quot; for a in answers))
+for k in key:
+    row = &quot;&quot;.join(f&quot;{short[scores[(k['id'], a)]['verdict']]} recall {scores[(k['id'], a)]['recall']:.2f}{'':&lt;8}&quot; for a in answers)
+    print(f&quot;{k['id']:&lt;5}{k['type']:&lt;11}{row}&quot;)
+
+print(&quot;\nCorrect (judge), by question type:&quot;)
+for qtype in (&quot;structured&quot;, &quot;narrative&quot;, &quot;hybrid&quot;):
+    ids = [k[&quot;id&quot;] for k in key if k[&quot;type&quot;] == qtype]
+    print(f&quot;   {qtype:&lt;11}&quot; + &quot;&quot;.join(f&quot;{a}: {sum(scores[(i, a)]['verdict'] == 'correct' for i in ids)}/{len(ids)}   &quot; for a in answers))
+print(&quot;   all        &quot; + &quot;&quot;.join(f&quot;{a}: {sum(scores[(k['id'], a)]['verdict'] == 'correct' for k in key)}/{len(key)}   &quot; for a in answers))
+</code></pre>
+<pre><code class="language-text">     type       graph                 documents             vector                
+CQ1  structured ✓ recall 1.00        ✓ recall 1.00        ✗ recall 0.00        
+CQ2  structured ✓ recall 1.00        ✓ recall 1.00        ✗ recall 0.00        
+CQ3  structured ✓ recall 1.00        ✓ recall 1.00        ✗ recall 0.40        
+CQ4  structured ✓ recall 1.00        ✓ recall 1.00        ✓ recall 0.00        
+CQ5  structured ✓ recall 1.00        ✓ recall 1.00        ✓ recall 1.00        
+CQ6  structured ✓ recall 1.00        ✓ recall 1.00        ~ recall 0.50        
+CQ7  structured ✓ recall 1.00        ✓ recall 1.00        ✓ recall 1.00        
+CQ8  structured ✓ recall 1.00        ✓ recall 1.00        ✓ recall 1.00        
+N1   narrative  ~ recall 0.67        ✓ recall 1.00        ✓ recall 1.00        
+N2   narrative  ~ recall 0.67        ✓ recall 1.00        ~ recall 0.33        
+N3   narrative  ✗ recall 0.00        ✓ recall 1.00        ✓ recall 1.00        
+N4   narrative  ✗ recall 0.00        ✓ recall 1.00        ✓ recall 1.00        
+N5   hybrid     ~ recall 0.75        ✓ recall 1.00        ✓ recall 1.00        
+
+Correct (judge), by question type:
+   structured graph: 8/8   documents: 8/8   vector: 4/8   
+   narrative  graph: 0/4   documents: 4/4   vector: 3/4   
+   hybrid     graph: 0/1   documents: 1/1   vector: 1/1   
+   all        graph: 8/13   documents: 13/13   vector: 8/13   
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> (✓ correct, ~ partially correct, ✗ incorrect)</p>
+</blockquote>
+<ul>
+<li><strong>GraphRAG: 8/8 structured, 0/4 narrative.</strong> Exact on everything the ontology models; it can’t answer what the ontology doesn’t hold.</li>
+<li><strong>All documents in the prompt: 13/13.</strong> At 22 short documents, the strongest approach on every kind of question.</li>
+<li><strong>Vector RAG: 4/8 structured, 3/4 narrative.</strong> Good at <em>finding</em> a passage, weak at <em>collecting</em> facts spread across documents (CQ1–CQ3, CQ6).</li>
+<li><strong>The scores disagree once:</strong> for CQ4 the vector answer says <em>“hub motors from DriveCo and BMS boards from Circuitra”</em>: the judge rightly says
+correct, but recall is 0, because the key’s words were <code>HM-250</code> and <code>BMS-12</code>. Literal scores need tolerant matching, or a judge beside them.</li>
+</ul>
+<hr>
+<h2>Step 12 — Look closely: why each approach failed where it did</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Read the failures: what the graph query looked for in a narrative question, and what the search retrieved for a collecting question.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 prints; 🧑 you read</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Scores say <em>how often</em>; the failures say <em>why</em>, and what would fix them.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>→ the failing queries and retrievals</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">t = qa.ask(next(k for k in key if k[&quot;id&quot;] == &quot;N3&quot;)[&quot;question&quot;], onto, driver, schema, AS_OF)
+print(&quot;── GraphRAG on N3 (quality problems):\n&quot; + t[&quot;attempts&quot;][-1][&quot;cypher&quot;][:700] + &quot; …&quot;)
+print(&quot;   rows:&quot;, t[&quot;rows&quot;], &quot;\n   answer:&quot;, t[&quot;answer&quot;][&quot;answer&quot;], &quot;\n&quot;)
+
+q6 = next(k for k in key if k[&quot;id&quot;] == &quot;CQ6&quot;)
+print(&quot;── Vector RAG on CQ6 (&quot; + q6[&quot;question&quot;] + &quot;)&quot;)
+for score, c in index.search(q6[&quot;question&quot;], 5):
+    print(f&quot;   {score:.2f}  {c['doc']:&lt;20} {c['text'].splitlines()[1][:80]}&quot;)
+print(&quot;   answer:&quot;, answers[&quot;vector&quot;][&quot;CQ6&quot;][:300])
+</code></pre>
+<pre><code class="language-text">── GraphRAG on N3 (quality problems):
+WITH ['sh1051_delivered','meeting_second_source','circuitra_sh1060','rhone_freight','nordcell_agreement','lyon_weekly_apr','cargo_k3_launch','driveco_sh1070','alu_tech_sh1075','velo_complaint','porto_weekly_may','krakow_warehouse','nordcell_sh1085','driveco_leadtime','circuitra_leadtime','ferro_quality','voltcells_sh1080','q2_review'] AS docs, ['quality','defect','crack','faulty','reject','damage','fail','scrap','return','nonconform','non-conform','weld','tolerance','recall'] AS kw MATCH (p:Part)-[r]-(x) WITH p, r, x, docs, kw, coalesce(r.evidence, []) + reduce(acc = [], k IN [k IN keys(x) WHERE k STARTS WITH 'evidence_'] | acc + x[k]) + reduce(acc2 = [], k IN [k IN keys(p) WHERE k STARTS WI …
+   rows: [] 
+   answer: The graph contains no answer: the query found no parts with quality-related issues (such as defects, cracks, rejects or returns) reported in the April–June 2026 documents. 
+
+── Vector RAG on CQ6 (Which shipments are in transit to the Lyon plant, and what do they carry?)
+   0.75  lyon_weekly_apr      Subject: Lyon Plant Weekly Report – Week ending 17 April 2026
+   0.73  voltcells_sh1080     Once the cells arrive at your Lyon plant, please send us a short confirmation of
+   0.72  customs_release      Subject: Goods receipt – SH-1042 delivered to Lyon plant
+   0.72  voltcells_sh1080     Subject: Shipment SH-1080 dispatched – CL-21700 cells in transit to Lyon
+   0.72  story                VoltCells operates its own warehouse in Wrocław, which stores cells ready for sh
+   answer: As of today, only SH-1080 is in transit to Lyon. It carries 25,000 CL-21700 cells from VoltCells and left their Poznań warehouse on 22 June 2026. SH-1042 (20,000 CL-21700 cells) is still listed as in transit in the undated company overview, but it was delivered to Lyon on 27 March 2026 after German 
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong></p>
+</blockquote>
+<ul>
+<li><strong>GraphRAG on a narrative question:</strong> Claude did its best: it searched the evidence quotes for words like <em>defect</em> or <em>fail</em>. But extraction
+only kept facts that fit the ontology, so the inspection result never entered the graph. The query returned nothing, and the answer
+correctly says so. <strong>A graph can only answer what its ontology models</strong>: reasons, complaints and prices were out of scope by design.</li>
+<li><strong>Vector RAG on a collecting question:</strong> the top 5 chunks are two passages of SH-1080’s dispatch email, the April Lyon report, and two
+passages about SH-1042, but not DriveCo’s April email about SH-1070, which is also on its way to Lyon. One of the two shipments was
+missed, and the answer (<em>“only SH-1080 is in transit”</em>) gives no sign that anything is missing.</li>
+</ul>
+<hr>
+<h2>Step 13 — Cost and scale</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Compare how much text each approach sends to Claude per question, and project it to a larger corpus.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 measured from the prompts above</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>At 22 documents everything is cheap. The real question is what happens at 2,000 (Concept 10).</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>prompt sizes → tokens and dollars per question</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">words_per_doc = sum(len(t.split()) for t in corpus.values()) / len(corpus)
+print(f&quot;{'approach':&lt;12}{'avg prompt now':&gt;16}{'≈ tokens':&gt;10}   at 2,000 documents (≈ tokens, input $/question)&quot;)
+for a in answers:
+    chars = sum(prompts[a].values()) / len(prompts[a])
+    tokens = chars / 4
+    if a == &quot;documents&quot;:
+        big = tokens * 2000 / len(corpus)
+        note = f&quot;{big:&gt;10,.0f}  ${big * 4e-6:.2f}   grows with every document; beyond ~700k words it no longer fits a 1M-token context&quot;
+    elif a == &quot;graph&quot;:
+        note = f&quot;{tokens * 1.5:&gt;10,.0f}  ${tokens * 1.5 * 4e-6:.3f}  grows slowly (the name list in the schema; could be searched instead)&quot;
+    else:
+        note = f&quot;{tokens:&gt;10,.0f}  ${tokens * 4e-6:.3f}  constant: always 5 chunks&quot;
+    print(f&quot;{a:&lt;12}{chars:&gt;14,.0f} c{tokens:&gt;10,.0f}   {note}&quot;)
+print(f&quot;\n(average document: {words_per_doc:.0f} words; ≈ 4 characters per token; input price $4 per million tokens)&quot;)
+</code></pre>
+<pre><code class="language-text">approach      avg prompt now  ≈ tokens   at 2,000 documents (≈ tokens, input $/question)
+graph                9,020 c     2,255        3,383  $0.014  grows slowly (the name list in the schema; could be searched instead)
+documents           28,286 c     7,071      642,855  $2.57   grows with every document; beyond ~700k words it no longer fits a 1M-token context
+vector               3,120 c       780          780  $0.003  constant: always 5 chunks
+
+(average document: 200 words; ≈ 4 characters per token; input price $4 per million tokens)
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Today all three are cheap: from under 1,000 tokens (vector RAG) to about 7,000 (all documents) per question.
+But the long-context prompt grows with every document: at 2,000 documents of this size it would be <strong>over 600,000 tokens per question</strong>
+(about $2.60 of input each, and much slower), and beyond roughly 3,000 documents it no longer fits in a 1-million-token context at all. GraphRAG and vector RAG stay roughly constant. (Prompt caching can cut the
+cost of re-sending the same documents, but not the limit.) These projections are arithmetic, not measurements: their point is the <em>shape</em> of the growth.</p>
+</blockquote>
+<hr>
+<h2>What this experiment taught us</h2>
+<table>
+<thead>
+<tr>
+<th>What we saw</th>
+<th>Step</th>
+<th>Lesson</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The pipeline scaled to 22 documents with 3 conflicts, all settled by a policy</td>
+<td>4–5</td>
+<td>Shared entity lists and dated versions keep a growing graph consistent; a logged policy replaces case-by-case decisions.</td>
+</tr>
+<tr>
+<td>Derived <code>SUPPLIES</code> facts now cite documents</td>
+<td>6</td>
+<td>Provenance must be part of every derivation rule.</td>
+</tr>
+<tr>
+<td>GraphRAG: 8/8 structured, 0/4 narrative</td>
+<td>11–12</td>
+<td>A graph answers exactly what its ontology models, and nothing else.</td>
+</tr>
+<tr>
+<td>Documents in the prompt: 13/13</td>
+<td>11</td>
+<td>At small scale, long context is the strongest and simplest baseline. Always measure against it.</td>
+</tr>
+<tr>
+<td>Vector RAG: 4/8 structured, 3/4 narrative</td>
+<td>10–12</td>
+<td>Similarity search finds passages; it can’t collect <em>all</em> facts or count. Its misses are silent.</td>
+</tr>
+<tr>
+<td>Recall 0 but judged correct (CQ4)</td>
+<td>11</td>
+<td>Literal scores need tolerant matching; read disagreements between scores.</td>
+</tr>
+<tr>
+<td>Long-context prompts grow with the corpus</td>
+<td>13</td>
+<td>The graph’s value grows with scale; long context’s cost grows with scale.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The honest summary:</strong> on a small corpus, a graph is <strong>not</strong> needed to answer questions: pasting everything in wins. The graph earns its keep
+when the corpus outgrows the prompt, when questions need <strong>complete</strong> answers (<em>all</em> suppliers, <em>every</em> shipment in transit), and when answers
+must be <strong>checkable</strong> (a query and rows you can inspect). The text earns its keep for <em>why</em> and <em>what happened</em>. Real systems combine them.</p>
+<hr>
+<h2>🎯 Key takeaways: patterns to reuse</h2>
+<p>The table above is <em>what happened</em>. These are the lessons to carry into your own projects.</p>
+<p><strong>1. Always measure against the simplest baseline.</strong></p>
+<ul>
+<li><strong>Do:</strong> before building retrieval, try “put all the documents in the prompt” and score it on your own questions.</li>
+<li><strong>Why:</strong> it won every question here (Step 11). If it’s good enough at your scale, the rest is cost you don’t need yet.</li>
+<li><strong>Watch out:</strong> re-check as the corpus grows. The baseline that wins at 22 documents stops fitting at a few thousand (Step 13).</li>
+</ul>
+<p><strong>2. Build the test set from a known truth.</strong></p>
+<ul>
+<li><strong>Do:</strong> write the scenario first, generate or collect documents from it, and write the answer key from the scenario. Fact-check generated documents.</li>
+<li><strong>Why:</strong> an answer key taken from one of the systems grades that system against itself (Concept 2).</li>
+<li><strong>Watch out:</strong> synthetic text is cleaner than real text. Add real documents to the test set when you have them.</li>
+</ul>
+<p><strong>3. Choose the retrieval by the shape of the question.</strong></p>
+<ul>
+<li><strong>Do:</strong> route <em>collecting</em> questions (all X that…, how many, which… across documents) to a structured query, and <em>finding</em> questions (why, what happened) to text.</li>
+<li><strong>Why:</strong> GraphRAG got every structured question and no narrative one; vector RAG the reverse tendency (Steps 11–12).</li>
+<li><strong>Watch out:</strong> many real questions are hybrid (N5: numbers from the graph, the reason from the text).</li>
+</ul>
+<p><strong>4. A knowledge graph answers only what its ontology models.</strong></p>
+<ul>
+<li><strong>Do:</strong> decide deliberately what the ontology leaves out, and keep the source text available for everything else.</li>
+<li><strong>Why:</strong> reasons, complaints and prices never entered the graph, so no query could find them (Step 12).</li>
+<li><strong>Watch out:</strong> this isn’t fixed by better prompting. It’s a modelling decision.</li>
+</ul>
+<p><strong>5. Expect silent misses from top-k retrieval.</strong></p>
+<ul>
+<li><strong>Do:</strong> for questions that need completeness, don’t rely on similarity search alone; check coverage, or use a query.</li>
+<li><strong>Why:</strong> vector RAG answered <em>“only SH-1080 is in transit”</em> with no hint that SH-1070 was missing (Step 12).</li>
+<li><strong>Watch out:</strong> raising k helps a little and costs more; it never guarantees <em>all</em>.</li>
+</ul>
+<p><strong>6. Make every automated decision visible.</strong></p>
+<ul>
+<li><strong>Do:</strong> when a policy replaces a person (conflicts, quarantine), log each decision with its reason and keep what was removed.</li>
+<li><strong>Why:</strong> “newest document wins” is right for states and wrong for facts true at different times (Concept 7). Only a log lets you spot the difference.</li>
+<li><strong>Watch out:</strong> model time-dependent facts as dated versions, so a policy never has to overwrite them.</li>
+</ul>
+<p><strong>7. Keep pipelines reproducible.</strong></p>
+<ul>
+<li><strong>Do:</strong> cache LLM calls by content, and rebuild derived data (like the graph) only when its input changed.</li>
+<li><strong>Why:</strong> a rebuild can reorder rows, change prompts and silently re-ask the LLM, with new answers (Step 6; the question-answering experiment, Step 10).</li>
+<li><strong>Watch out:</strong> cache keys must include everything that shapes the answer: model, effort, system prompt, prompt.</li>
+</ul>
+<hr>
+<h2>🧭 Decisions taken</h2>
+<p>The four open questions from the question-answering experiment, as decided and applied here.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Question</th>
+<th>Choice</th>
+<th>Why</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>t</td>
+<td><strong>Sources for derived relationships</strong></td>
+<td>Derived <code>SUPPLIES</code> inherits the sources and evidence of the agreements behind it</td>
+<td>So every answer can cite documents</td>
+<td>All 6 <code>SUPPLIES</code> relationships cite their documents (Step 6)</td>
+</tr>
+<tr>
+<td>u</td>
+<td><strong>What to compare against</strong></td>
+<td><strong>Both</strong>: all documents in the prompt, and vector RAG (local <code>bge-small-en-v1.5</code>, chunks of ~90 words, top 5)</td>
+<td>The strongest baseline at small scale, and the most common design</td>
+<td>Long context 13/13, vector RAG 8/13, GraphRAG 8/13 (Step 11)</td>
+</tr>
+<tr>
+<td>v</td>
+<td><strong>How many documents</strong></td>
+<td>20 generated documents from a hand-written scenario + the original 2</td>
+<td>With 2 documents retrieval is trivial; scale is where approaches differ</td>
+<td>Pipeline held up: 3 conflicts, all settled by policy (Step 5)</td>
+</tr>
+<tr>
+<td>w</td>
+<td><strong>Which questions</strong></td>
+<td>The 8 competency questions + 4 narrative + 1 hybrid</td>
+<td>A fair test includes each approach’s strengths</td>
+<td>The question type decided the winner more than anything else (Step 11)</td>
+</tr>
+</tbody>
+</table>
+<p>New choices made along the way:</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Question</th>
+<th>Choice</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>x</td>
+<td><strong>Where the corpus graph lives</strong></td>
+<td>A second Neo4j database (<code>neo4j-corpus</code>, ports 7475/7688)</td>
+<td>The earlier experiments keep their small graph and stay reproducible</td>
+</tr>
+<tr>
+<td>y</td>
+<td><strong>Conflicts at scale</strong></td>
+<td>Policy <em>newest document wins</em>, every decision logged; other violations quarantined for a human</td>
+<td>A person can’t review every conflict; a log keeps it auditable</td>
+</tr>
+<tr>
+<td>z</td>
+<td><strong>Answer key</strong></td>
+<td>Hand-written from the scenario, graded by mention recall + an LLM judge</td>
+<td>Independent of all three approaches</td>
+</tr>
+</tbody>
+</table>
+
+  </div>
+  
+    
+    
+      <nav class="series-nav" aria-label="LLMs, Ontologies and Knowledge Graphs">
+        <a class="series-prev" href="/ai/llm-ontology-graph/06-ask-in-plain-english/"><span>Previous</span>Ask the graph questions in plain English</a>
+        
+      </nav>
+    
+  
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

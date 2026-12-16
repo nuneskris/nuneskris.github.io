@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connecting to Claude: Without and With LangChain — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/ai/" aria-current="page">AI</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/ai/">AI</a></p>
+    <h1>Connecting to Claude: Without and With LangChain</h1>
+    <p class="article-meta">
+      
+      
+      <time datetime="2026">December 15, 2026</time>
+    </p>
+    <p class="page-lead">The same ten steps done twice, once with the raw Anthropic SDK and once with LangChain, to see exactly what the framework adds.</p>
+  </header>
+  <div class="prose">
+    <p>There are two common ways to call Claude from Python:</p>
+<ul>
+<li>the <strong>Anthropic SDK</strong> (<code>anthropic</code> package): Anthropic’s own client, a thin layer over the HTTP API;</li>
+<li><strong>LangChain</strong>: a framework that wraps the same API (and many other providers) in standard building blocks: chat models, messages, tools, and later agents and LangGraph workflows.</li>
+</ul>
+<p>The running example is <strong>Acme Bikes</strong>, a fictional e-bike maker with plants in Lyon and Porto, a warehouse in Mâcon, and suppliers such as VoltCells (Li-ion battery cells). The questions we ask Claude are about that kind of supply chain.</p>
+<p>To see what LangChain actually adds, every step is done <strong>twice</strong>:</p>
+<ul>
+<li>🅰️ <strong>Without LangChain</strong>: the raw Anthropic SDK (<code>anthropic.Anthropic().messages.create(...)</code>)</li>
+<li>🦜 <strong>With LangChain</strong>: <code>init_chat_model(...)</code> and message objects</li>
+</ul>
+<p>followed by a short <strong>What changed</strong> note. Same model (<code>claude-sonnet-5-5</code>), same prompts.</p>
+<p><strong>Steps</strong></p>
+<ol>
+<li>Load the keys</li>
+<li>Create a client / a model</li>
+<li>A simple call</li>
+<li>Reading the reply: text, tokens, model, stop reason</li>
+<li>System + user messages</li>
+<li>A multi-turn conversation</li>
+<li>Content blocks</li>
+<li>Streaming</li>
+<li>Tracing in LangSmith (and how to trace the raw SDK too)</li>
+<li>Summary: when to use which</li>
+</ol>
+<h2>1. Load the keys</h2>
+<p>The keys live in a <code>.env</code> file in the project root, never in the code. <code>python-dotenv</code> reads that file into environment variables. Both the Anthropic SDK and LangChain find <code>ANTHROPIC_API_KEY</code> there by name; LangSmith uses <code>LANGSMITH_API_KEY</code>, <code>LANGSMITH_TRACING=true</code> and <code>LANGSMITH_PROJECT=mission-graph</code>.</p>
+<p>We only print <em>whether</em> each key is set, never its value.</p>
+<pre><code class="language-python">import os
+from pathlib import Path
+from dotenv import load_dotenv
+
+PROJECT_ROOT = Path.cwd().parent if Path.cwd().name == &quot;notebooks&quot; else Path.cwd()
+load_dotenv(PROJECT_ROOT / &quot;.env&quot;)
+
+for name in [&quot;ANTHROPIC_API_KEY&quot;, &quot;LANGSMITH_API_KEY&quot;, &quot;LANGSMITH_TRACING&quot;, &quot;LANGSMITH_PROJECT&quot;]:
+    value = os.environ.get(name)
+    shown = value if name in (&quot;LANGSMITH_TRACING&quot;, &quot;LANGSMITH_PROJECT&quot;) else (&quot;set&quot; if value else &quot;MISSING&quot;)
+    print(f&quot;{name:20} {shown}&quot;)
+</code></pre>
+<pre><code class="language-text">ANTHROPIC_API_KEY    set
+LANGSMITH_API_KEY    set
+LANGSMITH_TRACING    true
+LANGSMITH_PROJECT    mission-graph
+</code></pre>
+<h2>2. Create a client / a model</h2>
+<p>🅰️ <strong>Without LangChain</strong>: you create an Anthropic <strong>client</strong>. The model name is passed on every call.</p>
+<pre><code class="language-python">import anthropic
+
+MODEL = &quot;claude-sonnet-5-5&quot;
+client = anthropic.Anthropic()      # reads ANTHROPIC_API_KEY from the environment
+type(client).__name__
+</code></pre>
+<pre><code class="language-text">'Anthropic'
+</code></pre>
+<p>🦜 <strong>With LangChain</strong>: <code>init_chat_model(&quot;provider:model&quot;)</code> returns a <strong>chat model</strong> object with the model baked in.</p>
+<pre><code class="language-python">from langchain.chat_models import init_chat_model
+
+model = init_chat_model(f&quot;anthropic:{MODEL}&quot;)
+type(model).__name__
+</code></pre>
+<pre><code class="language-text">'ChatAnthropic'
+</code></pre>
+<p><strong>What changed</strong></p>
+<ul>
+<li>The SDK gives you a <em>client for one provider</em>; LangChain gives you a <em>model object</em>. To use OpenAI or Gemini instead, you change only the string (<code>&quot;openai:...&quot;</code>), and all the code below stays the same.</li>
+<li>Under the hood, <code>ChatAnthropic</code> uses the same Anthropic SDK.</li>
+</ul>
+<h2>3. A simple call</h2>
+<p>🅰️ <strong>Without LangChain</strong>: <code>messages.create</code> needs the model, a <code>max_tokens</code> limit, and a list of message <strong>dicts</strong>.</p>
+<pre><code class="language-python">QUESTION = &quot;In one sentence: what is a supply chain?&quot;
+
+response = client.messages.create(
+    model=MODEL,
+    max_tokens=1024,
+    messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: QUESTION}],
+)
+print(response.content[0].text)
+</code></pre>
+<pre><code class="language-text">A supply chain is the network of people, organizations, resources, and activities involved in producing a product and delivering it from raw materials to the final customer.
+</code></pre>
+<p>🦜 <strong>With LangChain</strong>: <code>.invoke()</code> accepts a plain string and returns an <code>AIMessage</code>.</p>
+<pre><code class="language-python">reply = model.invoke(QUESTION)
+print(reply.text)
+</code></pre>
+<pre><code class="language-text">A supply chain is the network of people, organizations, resources, and activities involved in producing a product and delivering it to the end customer, from raw material sourcing through manufacturing, distribution, and final sale.
+</code></pre>
+<p><strong>What changed</strong></p>
+<ul>
+<li>A string is enough; LangChain turns it into a user message for you.</li>
+<li><code>max_tokens</code> is required by the SDK; LangChain fills in a sensible default.</li>
+<li>Reading the answer: <code>response.content[0].text</code> (first content block) vs <code>reply.text</code> (all text, joined).</li>
+</ul>
+<h2>4. Reading the reply: tokens, model, stop reason</h2>
+<p>🅰️ <strong>Without LangChain</strong>: the SDK’s <code>Message</code> object has Anthropic-specific fields.</p>
+<pre><code class="language-python">print(&quot;usage:   &quot;, response.usage)
+print(&quot;model:   &quot;, response.model)
+print(&quot;stopped: &quot;, response.stop_reason)
+</code></pre>
+<pre><code class="language-text">usage:    Usage(cache_creation=CacheCreation(ephemeral_1h_input_tokens=0, ephemeral_5m_input_tokens=0), cache_creation_input_tokens=0, cache_read_input_tokens=0, inference_geo='global', input_tokens=22, output_tokens=46, output_tokens_details=OutputTokensDetails(thinking_tokens=0), server_tool_use=None, service_tier='standard', speed='standard')
+model:    claude-sonnet-5-5
+stopped:  end_turn
+</code></pre>
+<p>🦜 <strong>With LangChain</strong>: the same facts, in <strong>standard</strong> places that look the same for every provider.</p>
+<pre><code class="language-python">print(&quot;usage:   &quot;, reply.usage_metadata)
+print(&quot;model:   &quot;, reply.response_metadata.get(&quot;model_name&quot;))
+print(&quot;stopped: &quot;, reply.response_metadata.get(&quot;stop_reason&quot;))
+</code></pre>
+<pre><code class="language-text">usage:    {'input_tokens': 22, 'output_tokens': 65, 'total_tokens': 87, 'input_token_details': {'cache_read': 0, 'cache_creation': 0, 'ephemeral_5m_input_tokens': 0, 'ephemeral_1h_input_tokens': 0}, 'output_token_details': {'reasoning': 0}}
+model:    claude-sonnet-5-5
+stopped:  end_turn
+</code></pre>
+<p><strong>What changed</strong></p>
+<ul>
+<li><code>response.usage.input_tokens</code> → <code>reply.usage_metadata[&quot;input_tokens&quot;]</code>, which also gives you <code>total_tokens</code>.</li>
+<li>Provider-specific details (model name, stop reason) move into <code>response_metadata</code>.</li>
+<li>The token counts of the two calls are close but rarely identical: they are two separate calls, and the answer is worded differently each time.</li>
+</ul>
+<h2>5. System + user messages</h2>
+<p>🅰️ <strong>Without LangChain</strong>: the system prompt is a <strong>separate parameter</strong>, <code>system=</code>; the conversation is a list of dicts.</p>
+<pre><code class="language-python">SYSTEM = &quot;You are a supply-chain analyst. Answer in at most two short bullet points.&quot;
+ASK = &quot;Why is a single-source supplier a risk?&quot;
+
+response = client.messages.create(
+    model=MODEL,
+    max_tokens=1024,
+    system=SYSTEM,
+    messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: ASK}],
+)
+print(response.content[0].text)
+</code></pre>
+<pre><code class="language-text">- **Single point of failure:** If that supplier suffers a disruption (fire, bankruptcy, quality failure, natural disaster, geopolitical event), you have no backup, so production and deliveries can stop and recovery can take months because alternatives must be found, qualified, and ramped up.
+- **Weak leverage:** Dependence reduces your bargaining power, exposing you to price hikes, unfavorable terms, capacity allocation to other customers, or reduced incentive for the supplier to improve quality and service.
+</code></pre>
+<p>🦜 <strong>With LangChain</strong>: the system prompt is just the first message in the list, as a <code>SystemMessage</code>.</p>
+<pre><code class="language-python">from langchain.messages import SystemMessage, HumanMessage
+
+messages = [SystemMessage(SYSTEM), HumanMessage(ASK)]
+reply = model.invoke(messages)
+print(reply.text)
+</code></pre>
+<pre><code class="language-text">- **Single point of failure:** If that supplier suffers a disruption (fire, bankruptcy, quality failure, strike, natural disaster, or geopolitical event), you have no backup and production or sales can halt quickly.
+- **Weak leverage:** Dependence reduces your bargaining power, exposing you to price hikes, longer lead times, or unfavorable terms, and switching suppliers is slow and costly (qualification, tooling, contracts).
+</code></pre>
+<p><strong>What changed</strong></p>
+<ul>
+<li>Dicts with <code>&quot;role&quot;</code> keys → message <strong>classes</strong> (<code>SystemMessage</code>, <code>HumanMessage</code>, <code>AIMessage</code>).</li>
+<li>The system prompt lives <em>inside</em> the message list. LangChain moves it into Anthropic’s <code>system=</code> for you (other providers want it elsewhere; that’s LangChain’s job now).</li>
+</ul>
+<h2>6. A multi-turn conversation</h2>
+<p>The model has no memory between calls. To continue a conversation you send <strong>the whole history</strong> again.</p>
+<p>🅰️ <strong>Without LangChain</strong>: you append the assistant’s reply as a dict, then the next user turn.</p>
+<pre><code class="language-python">FOLLOW_UP = &quot;Give one way to reduce that risk, in one sentence.&quot;
+
+history = [
+    {&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: ASK},
+    {&quot;role&quot;: &quot;assistant&quot;, &quot;content&quot;: response.content},   # the previous reply's content blocks
+    {&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: FOLLOW_UP},
+]
+response2 = client.messages.create(model=MODEL, max_tokens=1024, system=SYSTEM, messages=history)
+print(response2.content[0].text)
+</code></pre>
+<pre><code class="language-text">Qualify and maintain a second source (even for a minority share of volume) so you have a ready alternative if the primary supplier fails or raises prices.
+</code></pre>
+<p>🦜 <strong>With LangChain</strong>: the reply is already a message (<code>AIMessage</code>), so you append it as it is.</p>
+<pre><code class="language-python">messages += [reply, HumanMessage(FOLLOW_UP)]
+reply2 = model.invoke(messages)
+print(reply2.text)
+</code></pre>
+<pre><code class="language-text">Qualify and maintain a second source (even for a minority share of volume) so you can shift orders quickly if the primary supplier fails.
+</code></pre>
+<p><strong>What changed</strong></p>
+<ul>
+<li>No converting the reply back into a dict: an <code>AIMessage</code> goes straight back into the list.</li>
+<li>The history is a plain Python list in both cases. Later, LangGraph will keep this list for you (as <em>state</em>), so you don’t manage it by hand.</li>
+</ul>
+<h2>7. Content blocks</h2>
+<p>A reply can hold several pieces: text, thinking, tool calls. Both libraries expose them as a list of <strong>blocks</strong>.</p>
+<p>🅰️ <strong>Without LangChain</strong>: Anthropic’s own block objects (<code>TextBlock</code>, <code>ThinkingBlock</code>, <code>ToolUseBlock</code>, …).</p>
+<pre><code class="language-python">for block in response2.content:
+    print(type(block).__name__, &quot;| type =&quot;, block.type, &quot;|&quot;, block.text[:70])
+</code></pre>
+<pre><code class="language-text">TextBlock | type = text | Qualify and maintain a second source (even for a minority share of vol
+</code></pre>
+<p>🦜 <strong>With LangChain</strong>: <code>.content_blocks</code> gives <strong>standard dicts</strong> with the same keys for every provider.</p>
+<pre><code class="language-python">for block in reply2.content_blocks:
+    print(block[&quot;type&quot;], &quot;-&gt;&quot;, str(block.get(&quot;text&quot;, block))[:70])
+</code></pre>
+<pre><code class="language-text">text -&gt; Qualify and maintain a second source (even for a minority share of vol
+</code></pre>
+<p><strong>What changed</strong></p>
+<ul>
+<li>Provider-specific objects → standard dicts (<code>{&quot;type&quot;: &quot;text&quot;, &quot;text&quot;: ...}</code>). Code that reads tool calls or reasoning works the same whether the model is Claude, GPT or Gemini.</li>
+</ul>
+<h2>8. Streaming</h2>
+<p>🅰️ <strong>Without LangChain</strong>: <code>messages.stream(...)</code> is a context manager; <code>.text_stream</code> yields text pieces, and <code>get_final_message()</code> gives the complete reply at the end.</p>
+<pre><code class="language-python">STREAM_Q = &quot;Name three things that can delay a shipment of battery cells. One line each.&quot;
+
+with client.messages.stream(model=MODEL, max_tokens=1024,
+                            messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: STREAM_Q}]) as stream:
+    for text in stream.text_stream:
+        print(text, end=&quot;&quot;, flush=True)
+    final = stream.get_final_message()
+print(&quot;\n\nfinal message tokens:&quot;, final.usage.input_tokens, &quot;in,&quot;, final.usage.output_tokens, &quot;out&quot;)
+</code></pre>
+<p>The text arrives in small fragments, a few characters at a time. Put back together, it reads:</p>
+<pre><code class="language-text">1. **Dangerous goods compliance issues**: Lithium cells require specific UN38.3 testing documentation, labeling, and packaging, and any errors can cause carrier rejection.
+2. **Customs clearance holds**: Missing or incorrect paperwork, tariff classification disputes, or inspections can stall cells at the border.
+3. **Carrier capacity restrictions**: Airlines and shipping lines limit or refuse lithium battery cargo, leading to rebooking or long waits.
+
+final message tokens: 30 in, 166 out
+</code></pre>
+<p>🦜 <strong>With LangChain</strong>: <code>.stream()</code> yields <code>AIMessageChunk</code>s; adding them with <code>+</code> builds the full message.</p>
+<pre><code class="language-python">full = None
+for chunk in model.stream(STREAM_Q):
+    print(chunk.text, end=&quot;&quot;, flush=True)
+    full = chunk if full is None else full + chunk
+print(&quot;\n\nchunks added together -&gt;&quot;, type(full).__name__, &quot;| tokens:&quot;, full.usage_metadata)
+</code></pre>
+<pre><code class="language-text">1. **Customs clearance issues**: Lithium-ion cells are regulated, so missing or incorrect paperwork can hold them at the border.
+2. **Dangerous goods compliance failures**: Cells that lack proper UN38.3 test certification, labeling, or packaging can be refused by carriers.
+3. **Carrier or capacity limits**: Airlines and freight carriers restrict lithium battery shipments, which can lead to bumped or rerouted cargo.
+
+chunks added together -&gt; AIMessageChunk | tokens: {'input_tokens': 30, 'output_tokens': 157, 'total_tokens': 187, 'input_token_details': {'cache_creation': 0, 'cache_read': 0}, 'output_token_details': {'reasoning': 0}}
+</code></pre>
+<p><strong>What changed</strong></p>
+<ul>
+<li>No context manager; <code>.stream()</code> has the same inputs as <code>.invoke()</code>. Every LangChain model, chain and (later) LangGraph graph has the same <code>.invoke()</code> / <code>.stream()</code> pair.</li>
+<li>Chunks are messages, so <code>chunk1 + chunk2</code> just works.</li>
+</ul>
+<h2>9. Tracing in LangSmith</h2>
+<p>Open <a href="https://smith.langchain.com">LangSmith</a> → <strong>Projects → <code>mission-graph</code></strong>.</p>
+<ul>
+<li>Every <strong>🦜 LangChain</strong> call above is there as a run (<code>ChatAnthropic</code>), with no extra code: <code>LANGSMITH_TRACING=true</code> is enough.</li>
+<li>None of the <strong>🅰️ raw SDK</strong> calls are there. The SDK knows nothing about LangSmith.</li>
+</ul>
+<p>To trace raw SDK calls, wrap the client with <code>langsmith.wrappers.wrap_anthropic</code>. The calls stay exactly the same.</p>
+<pre><code class="language-python">from langsmith.wrappers import wrap_anthropic
+
+traced_client = wrap_anthropic(anthropic.Anthropic())
+
+response = traced_client.messages.create(
+    model=MODEL,
+    max_tokens=1024,
+    system=SYSTEM,
+    messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: ASK}],
+)
+print(response.content[0].text)
+</code></pre>
+<pre><code class="language-text">- **Single point of failure:** Any disruption at that supplier (fire, bankruptcy, strike, quality problem, natural disaster, geopolitical event) can halt your production or deliver a stockout, with no ready alternative to fill the gap.
+- **Weak leverage and resilience:** Dependence reduces your bargaining power (price hikes, longer lead times, less flexibility), and qualifying a replacement supplier takes months, which prolongs any recovery.
+</code></pre>
+<p>For your own functions (for example a helper that calls the SDK and post-processes the result), LangSmith’s <code>@traceable</code> decorator does the same job: it records the function’s inputs and outputs as a run.</p>
+<p><strong>What to compare in LangSmith</strong></p>
+<ol>
+<li>Find the newest run, created by <code>wrap_anthropic</code> (a run named like <code>ChatAnthropic</code> or <code>messages.create</code>). Open it next to the 🦜 run from section 5: same system prompt, same question.</li>
+<li>Compare the <strong>inputs</strong>: the raw run shows the SDK’s <code>system=</code> + <code>messages</code> dicts; the LangChain run shows typed messages (System / Human).</li>
+<li>Compare <strong>tokens and latency</strong> of the two.</li>
+<li>Open the multi-turn 🦜 run from section 6: the input holds the whole conversation.</li>
+<li>Check that the other 🅰️ calls (sections 3 to 8) are <strong>not</strong> there.</li>
+</ol>
+<h2>10. Summary: when to use which</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>🅰️ Raw Anthropic SDK</th>
+<th>🦜 LangChain</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Create</td>
+<td><code>anthropic.Anthropic()</code>, model on each call</td>
+<td><code>init_chat_model(&quot;anthropic:claude-sonnet-5-5&quot;)</code></td>
+</tr>
+<tr>
+<td>Simple call</td>
+<td><code>messages.create(model, max_tokens, messages=[{...}])</code></td>
+<td><code>model.invoke(&quot;text&quot;)</code></td>
+</tr>
+<tr>
+<td>Answer text</td>
+<td><code>response.content[0].text</code></td>
+<td><code>reply.text</code></td>
+</tr>
+<tr>
+<td>Tokens</td>
+<td><code>response.usage</code></td>
+<td><code>reply.usage_metadata</code></td>
+</tr>
+<tr>
+<td>System prompt</td>
+<td><code>system=</code> parameter</td>
+<td><code>SystemMessage</code> in the list</td>
+</tr>
+<tr>
+<td>History</td>
+<td>list of dicts; reply’s content appended by hand</td>
+<td>list of messages; append the <code>AIMessage</code></td>
+</tr>
+<tr>
+<td>Content</td>
+<td>Anthropic block objects</td>
+<td>standard <code>content_blocks</code> dicts</td>
+</tr>
+<tr>
+<td>Streaming</td>
+<td><code>with messages.stream(...) as s: s.text_stream</code></td>
+<td><code>for chunk in model.stream(...)</code></td>
+</tr>
+<tr>
+<td>Tracing</td>
+<td>add <code>wrap_anthropic</code> / <code>@traceable</code></td>
+<td>automatic</td>
+</tr>
+<tr>
+<td>Switch provider</td>
+<td>rewrite the calls</td>
+<td>change one string</td>
+</tr>
+<tr>
+<td>Newest Claude features</td>
+<td>available first, all parameters</td>
+<td>usually soon after, some via extra kwargs</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Use the raw SDK</strong> when you only ever call Claude, need a brand-new API feature the day it ships, or want the fewest moving parts (a small script, or a helper package that only talks to Claude).</p>
+<p><strong>Use LangChain</strong> when you want tools, agents and <strong>LangGraph</strong> workflows, provider independence, and <strong>LangSmith</strong> tracing.</p>
+<p>Next in this series: structured output.</p>
+
+  </div>
+  
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

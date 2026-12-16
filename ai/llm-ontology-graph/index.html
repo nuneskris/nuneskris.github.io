@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LLMs, Ontologies and Knowledge Graphs: Series Overview — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/ai/" aria-current="page">AI</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/ai/">AI</a></p>
+    <h1>LLMs, Ontologies and Knowledge Graphs: Series Overview</h1>
+    <p class="article-meta">
+      
+      
+      <time datetime="2026">December 15, 2026</time>
+    </p>
+    <p class="page-lead">A hands-on learning project on how LLMs, OWL ontologies and property graphs fit together, built step by step on a simple supply-chain domain.</p>
+  </header>
+  <div class="prose">
+    <p>This series is a hands-on learning project: <strong>how LLMs, OWL ontologies and property graphs fit together</strong>. It uses a deliberately simple supply-chain domain, because the technology is the focus, not the domain.</p>
+<p>The running example is <strong>Acme Bikes</strong>, a fictional e-bike maker with plants in Lyon and Porto, a warehouse in Mâcon, and suppliers such as VoltCells (Li-ion battery cells). Each experiment is a Jupyter notebook, published here with its code and real outputs.</p>
+<blockquote>
+<p>💻 <strong>All the code is on GitHub:</strong> <a href="https://github.com/nuneskris/learnLLMOntoGraph">nuneskris/learnLLMOntoGraph</a>. The notebooks call helper code in <a href="https://github.com/nuneskris/learnLLMOntoGraph/tree/main/src/myontograph"><code>src/myontograph/</code></a>, which is where most of the logic lives. Each experiment links to the files it uses.</p>
+</blockquote>
+<h2>The idea in one picture</h2>
+<pre><code class="language-text">supply_chain.ttl (OWL) ──► mapping layer (Python) ──► extraction schema ──► LLM (Claude) extracts from text
+        │                                                              │
+        └──────────── validation (domain / range / functional) ◄───────┘
+                                     │
+                                     ▼
+                            Neo4j  ◄── LLM: question → Cypher → grounded answer
+</code></pre>
+<ul>
+<li><strong>Ontology (OWL)</strong>: the contract. It defines the allowed classes, relationships and rules.</li>
+<li><strong>LLM (Claude)</strong>: drafts ontologies, extracts facts that fit the ontology, and turns questions into graph queries.</li>
+<li><strong>Property graph (Neo4j)</strong>: stores and queries the facts.</li>
+</ul>
+<h2>The experiments</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Experiment</th>
+<th>What it covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>Ontology</strong>: <a href="/ai/llm-ontology-graph/01-ontology-basics/">The ontology: our contract</a></td>
+<td>A hand-built OWL ontology, what a reasoner infers from it, and a first look at how it maps onto Neo4j</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>Drafting</strong>: <a href="/ai/llm-ontology-graph/02-llm-drafts-ontology/">Let the LLM design an ontology</a></td>
+<td>Claude drafts an ontology blind; we compare it with the hand-built one</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>Extraction</strong>: <a href="/ai/llm-ontology-graph/03-ontology-guided-extraction/">The LLM extracts facts, guided by the ontology</a></td>
+<td>OWL → Pydantic schema → Claude structured output, entity resolution and conflicting documents</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>Validation</strong>: <a href="/ai/llm-ontology-graph/04-validation/">Validate the facts before they enter the graph</a></td>
+<td>SHACL rules generated from OWL, provenance, and resolving conflicts</td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>Neo4j</strong>: <a href="/ai/llm-ontology-graph/05-load-into-neo4j/">Load the validated facts into Neo4j</a></td>
+<td>Mapping OWL to a property graph, derived relationships, and queries that depend on the date</td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>Question answering</strong>: <a href="/ai/llm-ontology-graph/06-ask-in-plain-english/">Ask the graph questions in plain English</a></td>
+<td>Text-to-Cypher with the ontology as context, read-only safety, and an evaluation on 8 questions</td>
+</tr>
+<tr>
+<td>7</td>
+<td><strong>GraphRAG</strong>: <a href="/ai/llm-ontology-graph/07-graphrag-vs-rag/">GraphRAG vs. plain RAG: does the graph earn its keep?</a></td>
+<td>The graph vs. all documents in the prompt vs. vector RAG, on 22 documents and 13 questions graded against a hand-written answer key</td>
+</tr>
+</tbody>
+</table>
+<p>Each experiment starts with <strong>the concepts behind its code</strong>, explained with small examples, and ends with <strong>🎯 key takeaways</strong> (patterns to reuse in your own projects) and <strong>🧭 decisions taken</strong>: the design choices the next experiment builds on.</p>
+<h2>Decisions made along the way</h2>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Choice</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ontology language</td>
+<td>OWL (Turtle files, <code>rdflib</code> + <code>owlrl</code>)</td>
+</tr>
+<tr>
+<td>Graph store</td>
+<td>Neo4j 5 Community in Docker</td>
+</tr>
+<tr>
+<td>OWL → graph mapping</td>
+<td>Our own Python code (no n10s plugin), so every rule is visible</td>
+</tr>
+<tr>
+<td>LLM</td>
+<td>Claude API</td>
+</tr>
+<tr>
+<td>Format</td>
+<td>Jupyter notebooks, one per experiment</td>
+</tr>
+<tr>
+<td>Domain</td>
+<td>Simple supply chain</td>
+</tr>
+<tr>
+<td>Edge attributes (lead time)</td>
+<td>Modeled properly: a <code>SupplyAgreement</code> class + an OWL property chain deriving <code>supplies</code></td>
+</tr>
+<tr>
+<td>Neo4j labels</td>
+<td>All ancestor labels + a shared <code>:Entity</code> base label; the graph is rebuilt from sources + ontology</td>
+</tr>
+<tr>
+<td>LLM input for ontology drafting</td>
+<td>Both the raw domain text and the competency questions</td>
+</tr>
+<tr>
+<td>Drafting-experiment merges → ontology v0.2</td>
+<td><code>City</code> → <code>Country</code>, single-item shipments; no Distributor, Carrier, Certification or bill-of-materials lines</td>
+</tr>
+<tr>
+<td>Extraction vocabulary</td>
+<td>Base facts only; derived (<code>supplies</code>) and inverse (<code>suppliedBy</code>) relations are computed, not extracted</td>
+</tr>
+<tr>
+<td>Extraction-experiment decisions → ontology v0.3</td>
+<td>Provenance + flag conflicts, <code>validFrom</code> agreement versions, any facility may store items</td>
+</tr>
+<tr>
+<td>Validation</td>
+<td>SHACL shapes generated from OWL; validate before any inference; human decisions stored as data</td>
+</tr>
+<tr>
+<td>Neo4j mapping</td>
+<td><code>SupplyAgreement</code> is a node; <code>SUPPLIES</code> materialized from the property chain; indirect components via path queries; provenance as <code>sources</code>/<code>evidence</code> properties; only validated data is loaded</td>
+</tr>
+<tr>
+<td>Question answering</td>
+<td>Schema context generated from the ontology (+ example values); read-only with two locks (keyword check + read transaction); evaluated on the 8 competency questions against reference queries; answers cite sources; one retry on error</td>
+</tr>
+<tr>
+<td>GraphRAG vs. plain RAG</td>
+<td>Derived relationships inherit sources; compared with all-documents-in-the-prompt and vector RAG; a 22-document corpus generated from a hand-written scenario; structured + narrative questions graded against a hand-written answer key; conflicts settled by a logged <em>newest document wins</em> policy</td>
+</tr>
+</tbody>
+</table>
+<h2>The stack</h2>
+<p>Python with <code>rdflib</code>, <code>owlrl</code>, <code>pyshacl</code> and Pydantic; the Claude API for drafting, extraction and question answering; Neo4j 5 in Docker for the graph.</p>
+<h2>Get the code</h2>
+<table>
+<thead>
+<tr>
+<th>Folder</th>
+<th>What’s in it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/nuneskris/learnLLMOntoGraph/tree/main/notebooks"><code>notebooks/</code></a></td>
+<td>One notebook per experiment</td>
+</tr>
+<tr>
+<td><a href="https://github.com/nuneskris/learnLLMOntoGraph/tree/main/src/myontograph"><code>src/myontograph/</code></a></td>
+<td>The reusable code: <code>ontology.py</code>, <code>llm.py</code>, <code>drafting.py</code>, <code>extraction.py</code>, <code>validation.py</code>, <code>graphdb.py</code>, <code>qa.py</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/nuneskris/learnLLMOntoGraph/tree/main/ontology"><code>ontology/</code></a></td>
+<td><code>supply_chain.ttl</code> (current version), <code>CHANGELOG.md</code>, and frozen earlier versions</td>
+</tr>
+<tr>
+<td><a href="https://github.com/nuneskris/learnLLMOntoGraph/tree/main/data"><code>data/</code></a></td>
+<td>Input documents, competency questions, and cached Claude answers so the notebooks re-run for free</td>
+</tr>
+</tbody>
+</table>
+<p>To run it yourself:</p>
+<pre><code class="language-text">uv sync                         # creates .venv and installs dependencies
+copy .env.example .env          # then add your ANTHROPIC_API_KEY (needed from the drafting experiment on)
+docker compose up -d            # Neo4j (needed from the Neo4j experiment on) -&gt; http://localhost:7474
+uv run jupyter lab              # open notebooks/
+</code></pre>
+
+  </div>
+  
+    
+    
+      <nav class="series-nav" aria-label="LLMs, Ontologies and Knowledge Graphs">
+        
+        <a class="series-next" href="/ai/llm-ontology-graph/01-ontology-basics/"><span>Next</span>The ontology: our contract</a>
+      </nav>
+    
+  
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

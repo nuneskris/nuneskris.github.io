@@ -1,0 +1,1366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Validate the facts before they enter the graph — Everything Data</title>
+  <meta name="description" content="Data strategy, architecture, and engineering in practice.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">Everything Data</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        
+          <a href="/foundation/" >Foundation</a>
+        
+          <a href="/architecture/" >Architecture</a>
+        
+          <a href="/engineering/" >Engineering</a>
+        
+          <a href="/sandbox/" >Sandbox</a>
+        
+          <a href="/ai/" aria-current="page">AI</a>
+        
+          <a href="/cv/" >CV</a>
+        
+          <a href="/disclaimer/" >Disclaimer</a>
+        
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="shell article">
+  <header class="article-header">
+    <p class="eyebrow"><a href="/ai/">AI</a></p>
+    <h1>Validate the facts before they enter the graph</h1>
+    <p class="article-meta">
+      
+      
+      <time datetime="2026">December 15, 2026</time>
+    </p>
+    <p class="page-lead">We check every extracted fact against rules generated from the ontology, **reject** what doesn&#39;t fit, trace conflicts back to the document that caused them, and resolve them (Claude proposes, you decide).</p>
+  </header>
+  <div class="prose">
+    <blockquote>
+<p>💻 <strong>Code for this experiment:</strong> <a href="https://github.com/nuneskris/learnLLMOntoGraph/blob/main/notebooks/04_validation.ipynb">the notebook</a> · <a href="https://github.com/nuneskris/learnLLMOntoGraph/blob/main/src/myontograph/validation.py"><code>validation.py</code></a> · <a href="https://github.com/nuneskris/learnLLMOntoGraph/tree/main/src/myontograph">all helper code</a> · <a href="https://github.com/nuneskris/learnLLMOntoGraph">the full project on GitHub</a></p>
+</blockquote>
+<h3>In one sentence</h3>
+<p>We check every extracted fact against rules generated from the ontology, <strong>reject</strong> what doesn’t fit, trace conflicts
+back to the document that caused them, and resolve them (Claude proposes, you decide).</p>
+<h3>Why are we doing this?</h3>
+<p>Two problems from earlier experiments:</p>
+<ul>
+<li><strong>The ontology experiment:</strong> a sloppy fact (<em>a plant <code>stores</code> cells</em>) did <strong>not</strong> cause an error. The OWL reasoner concluded <em>“so the plant
+must be a warehouse”</em>. OWL is built to <strong>infer</strong>, not to <strong>reject</strong>.</li>
+<li><strong>The extraction experiment:</strong> two documents disagreed (lead time 21 vs 28 days; shipment <em>in transit</em> vs <em>delayed</em>), and nothing stopped
+both values from entering the graph.</li>
+</ul>
+<p>An LLM <em>will</em> make mistakes, so we need a gate that says <strong>no</strong>. That gate is <strong>validation</strong>.</p>
+<h3>Where we are in the project</h3>
+<pre><code> Hand-built   →   LLM drafts an  →   LLM extracts  →    Validate      →   Load into   →   Ask questions
+ ontology         ontology           facts             the facts          Neo4j           in plain English
+ (done)           (done)             (done)            (THIS NOTEBOOK)
+</code></pre>
+<h3>Who does what</h3>
+<table>
+<thead>
+<tr>
+<th>Icon</th>
+<th>Actor</th>
+<th>Role in this notebook</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>🧑</td>
+<td><strong>You</strong></td>
+<td>Wrote the test file of bad facts; make the final call on conflicts</td>
+</tr>
+<tr>
+<td>🐍</td>
+<td><strong>Python code</strong> (<code>src/myontograph/validation.py</code>)</td>
+<td>Generates the validation rules from the ontology; tracks which document said what</td>
+</tr>
+<tr>
+<td>📏</td>
+<td><strong>SHACL validator</strong> (<code>pyshacl</code>)</td>
+<td>Checks the data against the rules and reports every violation</td>
+</tr>
+<tr>
+<td>🤖</td>
+<td><strong>Claude</strong></td>
+<td>Re-extracts the documents; proposes how to resolve conflicts</td>
+</tr>
+</tbody>
+</table>
+<h3>Words you’ll meet</h3>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Open world</strong> (OWL)</td>
+<td>“What isn’t stated may still be true.” Missing or odd facts are <em>explained</em> by inferring more facts.</td>
+</tr>
+<tr>
+<td><strong>Closed world</strong> (validation)</td>
+<td>“The data must follow the rules as written.” Anything that doesn’t fit is an <em>error</em>.</td>
+</tr>
+<tr>
+<td><strong>SHACL</strong></td>
+<td><em>Shapes Constraint Language</em>, the W3C standard for validating RDF data (closed world). OWL’s partner.</td>
+</tr>
+<tr>
+<td><strong>Shape</strong></td>
+<td>One SHACL rule, e.g. <em>“anything with <code>shipsTo</code> must point to a Facility”</em>.</td>
+</tr>
+<tr>
+<td><strong>Violation</strong></td>
+<td>A fact (or set of facts) that breaks a shape.</td>
+</tr>
+<tr>
+<td><strong>Provenance</strong></td>
+<td>Where a fact came from: which document, and the quote.</td>
+</tr>
+<tr>
+<td><strong>Conflict</strong></td>
+<td>Two values for something that may have only one (e.g. two statuses for one shipment).</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>📌 <strong>Ontology version:</strong> this experiment introduces <strong>v0.3</strong>, the current <code>ontology/supply_chain.ttl</code>, with the
+decisions g, h, j from the extraction experiment. See <code>ontology/CHANGELOG.md</code>.</p>
+<p>💰 Claude’s answers are cached in <code>data/extracted/</code> and <code>data/validated/</code>. Re-running costs nothing.</p>
+</blockquote>
+<hr>
+<h2>Before we start — the concepts behind <code>validation.py</code></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>The ideas that <code>src/myontograph/validation.py</code> is built on, one at a time, each with the step where you’ll see it in action.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Small, offline examples with 📏 <code>pyshacl</code> and the OWL reasoner. No call to 🤖 Claude in this section.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>The steps below show the validator at work. These concepts explain <em>why</em> OWL couldn’t be the gate, what SHACL does instead, and how to think about conflicts. They apply to any knowledge graph fed by an LLM.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>the concepts → small hand-made examples</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Concept</th>
+<th>In one line</th>
+<th>Seen in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Open world vs closed world</td>
+<td>OWL treats missing or odd facts as unknown; validation treats them as errors.</td>
+<td>Steps 4, 5</td>
+</tr>
+<tr>
+<td>2</td>
+<td>No unique-name assumption</td>
+<td>In OWL two different names may denote the same thing, so “too many values” becomes “they’re the same”.</td>
+<td>Steps 4, 6</td>
+</tr>
+<tr>
+<td>3</td>
+<td>SHACL: shapes and reports</td>
+<td>A shape says which nodes to check and what must hold; the report says what failed, where, and why.</td>
+<td>Steps 2, 4</td>
+</tr>
+<tr>
+<td>4</td>
+<td>One axiom, two readings</td>
+<td>The same domain/range/functional statement is an inference rule in OWL and a check in SHACL.</td>
+<td>Step 2</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Validation needs the hierarchy, and nothing more</td>
+<td>Subclasses must count (a Plant is a Facility), but no other inference may run first.</td>
+<td>Steps 4, 5</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Testing the validator</td>
+<td>Planted mistakes prove the rules catch errors; validity is consistency, not truth.</td>
+<td>Steps 3, 4, 11</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Provenance</td>
+<td>Every fact keeps which document said it, and in which words.</td>
+<td>Step 7</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Kinds of conflict</td>
+<td>An extraction error, a changing state and a time-bound value each need a different fix.</td>
+<td>Steps 8, 9, 10</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Human decisions as data</td>
+<td>A person decides what rules can’t, and the decision is stored so the graph can be rebuilt.</td>
+<td>Step 11</td>
+</tr>
+</tbody>
+</table>
+<h3>Concept 1 — Open world vs closed world</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Open world (OWL)</th>
+<th>Closed world (SHACL, databases)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A fact is missing</td>
+<td><strong>unknown</strong>: it may be true somewhere</td>
+<td><strong>false</strong>, or an error if a rule requires it</td>
+</tr>
+<tr>
+<td>A fact breaks a domain/range rule</td>
+<td><strong>explained</strong>: infer new types so it fits</td>
+<td><strong>rejected</strong>: report a violation</td>
+</tr>
+<tr>
+<td>Built to answer</td>
+<td><em>“What else follows?”</em></td>
+<td><em>“Is this data acceptable?”</em></td>
+</tr>
+<tr>
+<td>Good for</td>
+<td>integrating knowledge, deriving facts</td>
+<td>quality gates, data you’re about to trust</td>
+</tr>
+</tbody>
+</table>
+<p>Neither is wrong; they answer different questions. The ontology experiment showed the open world at work (the plant that <code>stores</code> became a warehouse).
+For a gate in front of the database we need the closed world.</p>
+<h3>Concept 2 — No unique-name assumption</h3>
+<p>Databases assume that <strong>different names mean different things</strong>: <code>lyon_plant</code> and <code>porto_plant</code> are two plants. OWL makes <strong>no</strong> such assumption (the <em>unique-name assumption</em>, UNA):
+two IRIs may denote the same thing unless something says otherwise.</p>
+<p>That changes what “functional” means. Say a shipment has two destinations, though <code>shipsTo</code> allows only one:</p>
+<ul>
+<li><strong>OWL</strong> concludes the two destinations must be <strong>the same plant</strong> (<code>owl:sameAs</code>). No error.</li>
+<li><strong>SHACL</strong> counts the values and reports <strong>“too many values”</strong>.</li>
+</ul>
+<pre><code class="language-python">import owlrl
+from rdflib import Graph, OWL
+from myontograph.ontology import load_ontology
+from myontograph.validation import shapes_from_ontology, validate
+
+onto_demo = load_ontology()          # v0.3: shipsTo is functional
+two_destinations = Graph().parse(format=&quot;turtle&quot;, data=&quot;&quot;&quot;
+    @prefix sc: &lt;http://example.org/supplychain#&gt; .  @prefix ex: &lt;http://example.org/data#&gt; .
+    ex:sh_1 a sc:Shipment ; sc:shipsTo ex:lyon_plant , ex:porto_plant .
+    ex:lyon_plant a sc:Plant .   ex:porto_plant a sc:Plant .
+&quot;&quot;&quot;)
+
+g = Graph()
+for t in two_destinations: g.add(t)
+for t in onto_demo.graph: g.add(t)
+owlrl.DeductiveClosure(owlrl.OWLRL_Semantics).expand(g)       # the OWL reasoner
+same = sorted({tuple(sorted((str(s).split(&quot;#&quot;)[-1], str(o).split(&quot;#&quot;)[-1])))
+               for s, o in g.subject_objects(OWL.sameAs) if s != o and &quot;data#&quot; in str(s)})
+print(&quot;OWL reasoner concludes:&quot;, [f&quot;{a} sameAs {b}&quot; for a, b in same])
+
+conforms, report = validate(two_destinations, onto_demo, shapes_from_ontology(onto_demo))
+print(&quot;SHACL reports:         &quot;, [f&quot;{v['entity']}.{v['property']}: {v['kind']}&quot; for v in report])
+</code></pre>
+<pre><code class="language-text">OWL reasoner concludes: ['lyon_plant sameAs porto_plant']
+SHACL reports:          ['sh_1.shipsTo: too many values']
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> One input, two opposite answers. OWL quietly <strong>merged two plants into one</strong>, which would corrupt every query about Lyon or Porto.
+SHACL flags the shipment. When an LLM makes a mistake, the OWL reading hides it and the SHACL reading exposes it.
+That’s why “functional” in our ontology becomes a <code>maxCount 1</code> check (decision g), and why conflicts in Steps 6–10 show up as “too many values”.</p>
+</blockquote>
+<h3>Concept 3 — SHACL: shapes and reports</h3>
+<p><strong>SHACL</strong> (Shapes Constraint Language) is the W3C standard for validating RDF. Its unit is a <strong>shape</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Says</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>target</strong></td>
+<td>which nodes to check (the <em>focus nodes</em>)</td>
+<td><code>sh:targetSubjectsOf sc:shipsTo</code>: everything that has a <code>shipsTo</code></td>
+</tr>
+<tr>
+<td><strong>path</strong></td>
+<td>which property of the focus node to look at</td>
+<td><code>sh:path sc:shipsTo</code></td>
+</tr>
+<tr>
+<td><strong>constraint</strong></td>
+<td>what must hold</td>
+<td><code>sh:class sc:Facility</code>, <code>sh:datatype xsd:integer</code>, <code>sh:maxCount 1</code>, <code>sh:not</code></td>
+</tr>
+<tr>
+<td><strong>message</strong></td>
+<td>what to tell a human</td>
+<td><em>“‘shipsTo’ must point to a Facility”</em></td>
+</tr>
+</tbody>
+</table>
+<p>A <strong>validation report</strong> lists one result per failure: the focus node, the path, the offending value, which constraint failed, and the message.
+Here is a shape written by hand, and the raw report <code>pyshacl</code> produces:</p>
+<pre><code class="language-python">import pyshacl
+
+shape = Graph().parse(format=&quot;turtle&quot;, data=&quot;&quot;&quot;
+    @prefix sh: &lt;http://www.w3.org/ns/shacl#&gt; .  @prefix sc: &lt;http://example.org/supplychain#&gt; .
+    @prefix ex: &lt;http://example.org/shapes#&gt; .
+    ex:ShipsToFacility a sh:NodeShape ;
+        sh:targetSubjectsOf sc:shipsTo ;                 # target: everything that ships somewhere
+        sh:property [ sh:path sc:shipsTo ;               # path: look at its shipsTo values
+                      sh:class sc:Facility ;             # constraint: each must be a Facility
+                      sh:message &quot;'shipsTo' must point to a Facility&quot; ] .
+&quot;&quot;&quot;)
+data = Graph().parse(format=&quot;turtle&quot;, data=&quot;&quot;&quot;
+    @prefix sc: &lt;http://example.org/supplychain#&gt; .  @prefix ex: &lt;http://example.org/data#&gt; .
+    ex:sh_2 a sc:Shipment ; sc:shipsTo ex:lyon .         # the city, not the plant
+    ex:lyon a sc:City .
+&quot;&quot;&quot;)
+conforms, _, text = pyshacl.validate(data, shacl_graph=shape)
+print(text)
+</code></pre>
+<pre><code class="language-text">Validation Report
+Conforms: False
+Results (1):
+Constraint Violation in ClassConstraintComponent (http://www.w3.org/ns/shacl#ClassConstraintComponent):
+	Severity: sh:Violation
+	Source Shape: [ sh:class sc:Facility ; sh:message Literal(&quot;'shipsTo' must point to a Facility&quot;) ; sh:path sc:shipsTo ]
+	Focus Node: ex:sh_2
+	Value Node: ex:lyon
+	Result Path: sc:shipsTo
+	Message: 'shipsTo' must point to a Facility
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> One shape, one violation: focus node <code>ex:sh_2</code>, path <code>sc:shipsTo</code>, value <code>ex:lyon</code>, the failed constraint (<code>ClassConstraintComponent</code>) and our message.
+<code>validate()</code> in <code>validation.py</code> turns these results into the short lines printed in the steps (<code>✗ [wrong type] sh_9001.shipsTo = lyon → ...</code>).</p>
+</blockquote>
+<h3>Concept 4 — One axiom, two readings</h3>
+<p>We never write shapes by hand. <code>shapes_from_ontology()</code> reads each OWL statement and writes the matching check:</p>
+<table>
+<thead>
+<tr>
+<th>OWL statement</th>
+<th>Read by OWL as</th>
+<th>Read by SHACL as (generated shape)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>p rdfs:domain D</code></td>
+<td>“the subject <strong>is</strong> a D”</td>
+<td>target subjects of <code>p</code>, <code>sh:class D</code>: “only a D may have <code>p</code>”</td>
+</tr>
+<tr>
+<td><code>p rdfs:range R</code> (class)</td>
+<td>“the value <strong>is</strong> an R”</td>
+<td>path <code>p</code>, <code>sh:class R</code>: “<code>p</code> must point to an R”</td>
+</tr>
+<tr>
+<td><code>p rdfs:range xsd:T</code></td>
+<td>“the value is a T”</td>
+<td>path <code>p</code>, <code>sh:datatype xsd:T</code></td>
+</tr>
+<tr>
+<td><code>p a owl:FunctionalProperty</code></td>
+<td>“all values are the <strong>same</strong> thing”</td>
+<td>path <code>p</code>, <code>sh:maxCount 1</code>: “only one value”</td>
+</tr>
+<tr>
+<td><code>owl:AllDisjointClasses (A B ...)</code></td>
+<td>“nothing is both” (a contradiction if it happens)</td>
+<td>target class A, <code>sh:not [ sh:or (B ...) ]</code></td>
+</tr>
+</tbody>
+</table>
+<p>The left column is what the ontology <em>says</em>; the two right columns are two ways to <em>use</em> it. Generating the shapes keeps one source of truth:
+change the <code>.ttl</code>, and the next validation checks the new rules. Derived properties (<code>supplies</code>, <code>suppliedBy</code>) get no shapes, because they’re never extracted.</p>
+<h3>Concept 5 — Validation needs the hierarchy, and nothing more</h3>
+<p>SHACL’s <code>sh:class Facility</code> asks <em>“is this node of type Facility?”</em>. A node typed <code>Plant</code> only passes if the validator knows that <code>Plant ⊆ Facility</code>.
+So <code>validate()</code> passes the ontology along (<code>ont_graph=onto.graph</code>) to make <strong>subclass</strong> relationships count. Without it, correct data fails:</p>
+<pre><code class="language-python">shapes_demo = shapes_from_ontology(onto_demo)
+one_destination = Graph().parse(format=&quot;turtle&quot;, data=&quot;&quot;&quot;
+    @prefix sc: &lt;http://example.org/supplychain#&gt; .  @prefix ex: &lt;http://example.org/data#&gt; .
+    ex:sh_3 a sc:Shipment ; sc:shipsTo ex:lyon_plant .
+    ex:lyon_plant a sc:Plant .
+&quot;&quot;&quot;)
+without, _, _ = pyshacl.validate(one_destination, shacl_graph=shapes_demo)                          # no hierarchy
+with_h, _, _ = pyshacl.validate(one_destination, shacl_graph=shapes_demo, ont_graph=onto_demo.graph)  # with hierarchy
+print(f&quot;Shipment to a Plant.  Valid without the class hierarchy? {without}   with it? {with_h}&quot;)
+</code></pre>
+<pre><code class="language-text">Shipment to a Plant.  Valid without the class hierarchy? False   with it? True
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Without the hierarchy the validator rejects a correct fact (a false positive): it doesn’t know a Plant is a Facility.</p>
+</blockquote>
+<p>But the hierarchy is <strong>all</strong> the validator may borrow. Running general inference first (<code>inference=&quot;rdfs&quot;</code>) also applies domain and range rules,
+which add the very types that make wrong facts look right. Step 5 shows two real errors disappearing that way.
+<strong>Validate the data as extracted; reason only on data that passed.</strong></p>
+<h3>Concept 6 — Testing the validator</h3>
+<p>A validator is code, and code needs tests. <code>data/validation/bad_facts.ttl</code> is a <strong>test suite</strong>:</p>
+<ul>
+<li><strong>planted mistakes</strong>, one per kind of rule (wrong type, wrong datatype, too many values, disjoint classes): each must be caught;</li>
+<li><strong>a correct fact</strong> (<code>sh_9001 shipsFrom wroclaw_wh</code>): it must pass, which guards against rules that reject too much.</li>
+</ul>
+<p>Keep in mind what “valid” means: the data is <strong>consistent with the rules</strong>. It doesn’t mean the data is <strong>true</strong>.
+If you decided in Step 11 to keep “in transit” instead of “delayed”, the graph would still be valid. Only provenance and judgment check truth.</p>
+<h3>Concept 7 — Provenance</h3>
+<p><strong>Provenance</strong> is information about a fact rather than about the world: who said it, where, when, in which words.
+Here it’s kept at the level of single facts: <code>(entity, property, value) → [{document, evidence quote}]</code> (<code>provenance_index()</code>).</p>
+<p>There are several ways to attach provenance to RDF facts; this project uses the simplest:</p>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>How</th>
+<th>Here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Side index</strong></td>
+<td>a separate table keyed by the triple</td>
+<td>✓ <code>provenance.json</code></td>
+</tr>
+<tr>
+<td>Reification</td>
+<td>a node that describes the triple</td>
+<td>no: verbose, 4 triples per fact</td>
+</tr>
+<tr>
+<td>Named graphs</td>
+<td>one graph per document; the graph name is the source</td>
+<td>no: harder to combine with our merge</td>
+</tr>
+<tr>
+<td>RDF-star</td>
+<td>a triple that is itself the subject of a triple</td>
+<td>no: newer, less tool support</td>
+</tr>
+</tbody>
+</table>
+<p>(W3C’s <strong>PROV-O</strong> vocabulary is the standard way to <em>describe</em> provenance, whichever approach stores it.)
+Provenance is what turns a validator’s “too many values” into an answerable question: <em>who</em> said each value, <em>when</em>, and <em>how</em>.</p>
+<h3>Concept 8 — Kinds of conflict</h3>
+<p>“Two values where one is allowed” can mean very different things. Diagnose before resolving:</p>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Example</th>
+<th>Right fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Extraction error</strong></td>
+<td>the LLM misread a number</td>
+<td>correct the extraction (or the prompt / ontology that misled it)</td>
+</tr>
+<tr>
+<td><strong>Changing state</strong></td>
+<td>status <em>in transit</em> → <em>delayed</em></td>
+<td>a policy (newest dated source wins) or a human decision</td>
+</tr>
+<tr>
+<td><strong>Time-bound value</strong></td>
+<td>lead time 21 days, then 28 <em>from 1 April</em></td>
+<td><strong>model time</strong> in the ontology (<code>validFrom</code>): both values are true, at different times</td>
+</tr>
+<tr>
+<td><strong>Genuine disagreement</strong></td>
+<td>two sources, same date, different values</td>
+<td>a human, with the evidence in front of them</td>
+</tr>
+</tbody>
+</table>
+<p>The time-bound case is a <strong>modeling problem, not a data problem</strong>: no choice of a single value is correct. That’s why Step 9 fixes the ontology rather than the data.</p>
+<h3>Concept 9 — Human decisions as data</h3>
+<p>What rules can’t decide, a person does: here with a proposal from Claude first (Step 8). Two practices make this safe:</p>
+<ul>
+<li><strong>The LLM proposes, the human decides.</strong> Claude’s proposal includes <code>needs_human</code>, so it can say “I shouldn’t pick this one”.</li>
+<li><strong>Decisions are data.</strong> The choice is written to <code>decisions.json</code> and applied by code (<code>apply_decisions()</code>), not made by editing the graph by hand.</li>
+</ul>
+<p>Together with the sources and the ontology, the decisions make the graph a <strong>build output</strong>:</p>
+<pre><code>documents + ontology + decisions  ──►  extract → validate → apply decisions  ──►  validated graph
+</code></pre>
+<p>Change any input and rebuild; never patch the graph directly. That’s also why new extraction runs can choose different ids without harm (Step 9).</p>
+<p>Now, the steps, where each concept is used on the planted mistakes and on the real extractions.</p>
+<hr>
+<h2>Step 1 — Load ontology v0.3 and see what changed</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Load the current ontology and print the v0.3 changelog.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Three changes made for <em>this</em> experiment: agreements get a <code>validFrom</code> date (decision h), any facility may store items (decision j), and single-value attributes are marked <em>functional</em> so validation can catch conflicts (decision g).</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td><code>supply_chain.ttl</code> → <code>onto</code></td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph.ontology import load_ontology, ONTOLOGY_DIR
+
+onto = load_ontology()        # current version = v0.3
+changelog = (ONTOLOGY_DIR / &quot;CHANGELOG.md&quot;).read_text(encoding=&quot;utf-8&quot;)
+print(&quot;## v0.3&quot; + changelog.split(&quot;## v0.3&quot;)[1].split(&quot;## v0.2&quot;)[0])
+</code></pre>
+<pre><code class="language-text">## v0.3 (decisions g, h, j from the extraction experiment)
+- **Added** `validFrom` (date) on `SupplyAgreement`. Agreements are versioned: when terms change, a *new*
+  agreement is created with its own `validFrom`, and the old one is kept. *Why:* the email changes the cell lead time
+  from 21 to 28 days &quot;effective 1 April 2026&quot;. Both values are true, at different times. (decision h)
+- **Changed** `stores` domain from `Warehouse` to `Facility`. *Why:* the story says the Lyon plant keeps buffer
+  stock; the strict domain made the extractor drop a true fact. (decision j)
+- **Changed** `leadTimeDays`, `quantity`, `shipDate`, `status` (and new `validFrom`) to functional (one value each).
+  *Why:* lets validation (the validation experiment) detect conflicting values. `name` stays multi-valued: things have aliases
+  (&quot;VoltCells Ltd&quot; / &quot;VoltCells Sp. z o.o.&quot;). (decision g)
+
+Frozen copy of v0.2: `ontology/versions/v0.2/` (used by notebook 03).
+
+*Clarification added in the question-answering experiment (comment only, no structural change):* the `validFrom` comment now states the rule
+&quot;an agreement without validFrom applies from the start until a newer version takes over&quot;. The rule was previously
+only inside hand-written queries; now the LLM that writes queries can read it from the ontology.
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Note the last change: <code>leadTimeDays</code>, <code>quantity</code>, <code>shipDate</code>, <code>status</code> are now <strong>functional</strong> (one value each). In OWL
+that’s a modeling statement; in the next step it becomes a <strong>check</strong>. <code>name</code> stays multi-valued on purpose: things have aliases.</p>
+</blockquote>
+<hr>
+<h2>Step 2 — Generate validation rules (SHACL shapes) from the ontology</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Turn each OWL statement into a SHACL rule: domain → “the subject must be a …”, range → “the value must be a …”, functional → “at most one value”, disjoint → “can’t be both”.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python (<code>shapes_from_ontology()</code>).</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>We don’t hand-write rules: they’re <strong>derived from the ontology</strong>, so the <code>.ttl</code> file stays the single source of truth. Change the ontology and the rules change with it.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td><code>onto</code> → shapes graph</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from collections import Counter
+from myontograph.validation import shapes_from_ontology, SH
+
+shapes = shapes_from_ontology(onto)
+rules = Counter(str(s).split(&quot;#&quot;)[-1].split(&quot;-&quot;)[-1] for s in shapes.subjects(predicate=None, object=SH.NodeShape))
+print(&quot;Rules generated:&quot;, dict(rules), &quot;\n&quot;)
+
+ttl = shapes.serialize(format=&quot;turtle&quot;)
+for block in ttl.split(&quot;\n\n&quot;):
+    if block.startswith((&quot;shape:shipsTo-range &quot;, &quot;shape:shipsTo-range-path&quot;, &quot;shape:status-max1-path&quot;, &quot;shape:manufactures-domain&quot;)):
+        print(block, &quot;\n&quot;)
+</code></pre>
+<pre><code class="language-text">Rules generated: {'domain': 17, 'range': 11, 'max1': 12, 'datatype': 7, 'disjoint': 7} 
+
+shape:manufactures-domain a sh:NodeShape ;
+    sh:class sc:Manufacturer ;
+    sh:message &quot;only a Manufacturer may have 'manufactures'&quot; ;
+    sh:targetSubjectsOf sc:manufactures . 
+
+shape:shipsTo-range a sh:NodeShape ;
+    sh:property shape:shipsTo-range-path ;
+    sh:targetSubjectsOf sc:shipsTo . 
+
+shape:shipsTo-range-path sh:class sc:Facility ;
+    sh:message &quot;'shipsTo' must point to a Facility&quot; ;
+    sh:path sc:shipsTo . 
+
+shape:status-max1-path sh:maxCount 1 ;
+    sh:message &quot;'status' may have only one value&quot; ;
+    sh:path sc:status . 
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> About 50 small rules (<code>domain</code>, <code>range</code>, <code>datatype</code>, <code>max1</code>, <code>disjoint</code>). Each one targets the things that use a property
+(<code>sh:targetSubjectsOf sc:shipsTo</code>) and states a constraint (<code>sh:class sc:Facility</code>, <code>sh:maxCount 1</code>) with a readable message.
+<strong>Same information as the OWL ontology, read as a check instead of an inference rule.</strong></p>
+</blockquote>
+<hr>
+<h2>Step 3 — Look at a test file of deliberately bad facts</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Print <code>data/validation/bad_facts.ttl</code>: six typical LLM extraction mistakes, plus some correct facts.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🧑 Written by hand, as a test for the validator.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Before trusting a validator on real data, prove it catches known errors. It’s a test suite for our rules.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>file → text</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph.ontology import PROJECT_ROOT
+from rdflib import Graph
+
+bad_path = PROJECT_ROOT / &quot;data&quot; / &quot;validation&quot; / &quot;bad_facts.ttl&quot;
+print(bad_path.read_text(encoding=&quot;utf-8&quot;))
+bad = Graph().parse(bad_path)
+</code></pre>
+<pre><code class="language-text">@prefix sc:  &lt;http://example.org/supplychain#&gt; .
+@prefix ex:  &lt;http://example.org/data#&gt; .
+@prefix xsd: &lt;http://www.w3.org/2001/XMLSchema#&gt; .
+
+# A test file for the validator: each block imitates a typical LLM extraction mistake.
+# Every fact uses valid ontology NAMES (structured output guarantees that much);
+# the errors are in how the names are COMBINED. That's what validation must catch.
+
+# Background entities (all correct)
+ex:voltcells   a sc:Supplier ; sc:name &quot;VoltCells Ltd&quot; .
+ex:ebike_x1    a sc:Product  ; sc:name &quot;E-Bike X1&quot; .
+ex:cl_21700    a sc:Part     ; sc:name &quot;Li-ion cell 21700&quot; .
+ex:fr_al7      a sc:Part     ; sc:name &quot;aluminium frame FR-AL7&quot; .
+ex:wroclaw_wh  a sc:Warehouse ; sc:name &quot;VoltCells warehouse Wrocław&quot; .
+ex:sh_9001     a sc:Shipment ; sc:name &quot;SH-9001&quot; .
+ex:sh_9001     sc:shipsFrom ex:wroclaw_wh .            # correct fact: should pass
+
+# Mistake 1 - role confusion: a Supplier &quot;manufactures&quot; (only a Manufacturer may)
+ex:voltcells   sc:manufactures ex:ebike_x1 .
+
+# Mistake 2 - &quot;shipped to Lyon&quot;: points at the city instead of a facility
+ex:lyon        a sc:City ; sc:name &quot;Lyon&quot; .
+ex:sh_9001     sc:shipsTo ex:lyon .
+
+# Mistake 3 - a shipment carrying two item types (v0.2+: one item type per shipment)
+ex:sh_9001     sc:carries ex:cl_21700 , ex:fr_al7 .
+
+# Mistake 4 - a number written as words
+ex:sh_9001     sc:quantity &quot;about five hundred&quot; .
+
+# Mistake 5 - an entity typed as two disjoint classes (&quot;Lyon&quot; as a city AND a company)
+ex:lyon        a sc:Organization .
+
+# Mistake 6 - two documents disagree: two statuses for one shipment
+ex:sh_9001     sc:status &quot;delivered&quot;^^xsd:string , &quot;in transit&quot;^^xsd:string .
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Every mistake uses <strong>valid ontology names</strong>: structured output in the extraction experiment guarantees that much. The errors are in how the
+names are <strong>combined</strong>: a supplier that “manufactures”, a shipment sent to a <em>city</em>, two items in one shipment, a number written
+in words, Lyon typed as a company, two statuses.</p>
+</blockquote>
+<hr>
+<h2>Step 4 — Validate the bad facts</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Run the SHACL validator on the test file with all our rules.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>📏 <code>pyshacl</code> validates. 🐍 Python prints the report.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>This is the gate: every violation would be stopped before reaching Neo4j.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>bad facts + shapes (+ ontology, for the class hierarchy) → violation report</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph.validation import validate, print_violations
+
+conforms, violations = validate(bad, onto, shapes)          # inference=&quot;none&quot; = pure closed world
+print(f&quot;Valid? {conforms}   ({len(violations)} violations)\n&quot;)
+print_violations(violations)
+</code></pre>
+<pre><code class="language-text">Valid? False   (7 violations)
+
+  ✗ [disjoint classes] lyon  →  a City cannot also be an Organization / an Item / a Facility / a Country / a Shipment / a SupplyAgreement
+  ✗ [disjoint classes] lyon  →  an Organization cannot also be an Item / a Facility / a City / a Country / a Shipment / a SupplyAgreement
+  ✗ [too many values ] sh_9001.carries  →  'carries' may have only one value
+  ✗ [too many values ] sh_9001.status  →  'status' may have only one value
+  ✗ [wrong datatype  ] sh_9001.quantity = about five hundred  →  'quantity' must be an integer
+  ✗ [wrong type      ] sh_9001.shipsTo = lyon  →  'shipsTo' must point to a Facility
+  ✗ [wrong type      ] voltcells  →  only a Manufacturer may have 'manufactures'
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> All six mistakes are caught (Lyon appears twice, once from each side of the disjointness rule):</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>Mistake in the file</th>
+<th>Caught as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Supplier <code>manufactures</code></td>
+<td><strong>wrong type</strong>: only a Manufacturer may have ‘manufactures’</td>
+</tr>
+<tr>
+<td>2. Shipped to a city</td>
+<td><strong>wrong type</strong>: ‘shipsTo’ must point to a Facility</td>
+</tr>
+<tr>
+<td>3. Two items in one shipment</td>
+<td><strong>too many values</strong> on <code>carries</code></td>
+</tr>
+<tr>
+<td>4. “about five hundred”</td>
+<td><strong>wrong datatype</strong>: must be an integer</td>
+</tr>
+<tr>
+<td>5. Lyon is a City <em>and</em> an Organization</td>
+<td><strong>disjoint classes</strong></td>
+</tr>
+<tr>
+<td>6. Two statuses</td>
+<td><strong>too many values</strong> on <code>status</code></td>
+</tr>
+</tbody>
+</table>
+<p>And the correct fact (<code>sh_9001 shipsFrom wroclaw_wh</code>) passed. The validator uses the <strong>class hierarchy</strong> from the ontology:
+a <code>Warehouse</code> counts as the required <code>Facility</code>.</p>
+<hr>
+<h2>Step 5 — The open-world trap: validate <em>after</em> inference</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Run the same validation again, but first let RDFS inference add facts (as OWL tools normally do).</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>📏 <code>pyshacl</code> with <code>inference=&quot;rdfs&quot;</code>. 🐍 Python shows which facts the inference added.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>To see, concretely, why validation must run on the data <strong>as extracted</strong>, before any reasoning, and why the ontology experiment’s OWL reasoner could never have been our safety net.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>bad facts → inferred facts → validation report</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">import owlrl
+from myontograph.extraction import EX
+from myontograph.validation import a as article   # &quot;a Supplier&quot; / &quot;an Item&quot;
+from rdflib import RDF
+
+conforms2, violations2 = validate(bad, onto, shapes, inference=&quot;rdfs&quot;)
+before = {(v[&quot;entity&quot;], v[&quot;message&quot;]) for v in violations}
+after = {(v[&quot;entity&quot;], v[&quot;message&quot;]) for v in violations2}
+print(&quot;Errors that DISAPPEARED with inference:&quot;)
+for e, m in sorted(before - after):
+    print(f&quot;   ✗→✓  {e}: {m}&quot;)
+print(&quot;Errors that APPEARED with inference:&quot;)
+for e, m in sorted(after - before):
+    print(f&quot;   +    {e}: {m}&quot;)
+
+# why? look at the types the inference invented
+g = Graph(); [g.add(t) for t in bad]; [g.add(t) for t in onto.graph]
+types_before = set(g.triples((None, RDF.type, None)))
+owlrl.DeductiveClosure(owlrl.RDFS_Semantics).expand(g)
+print(&quot;\nTypes invented by inference:&quot;)
+for s, _, o in sorted(set(g.triples((None, RDF.type, None))) - types_before):
+    if str(s).startswith(str(EX)) and str(o).startswith(&quot;http://example.org/supplychain#&quot;):
+        print(f&quot;   {str(s).split('#')[-1]} is now also {article(str(o).split('#')[-1])}&quot;)
+</code></pre>
+<pre><code class="language-text">Errors that DISAPPEARED with inference:
+   ✗→✓  sh_9001: 'shipsTo' must point to a Facility
+   ✗→✓  voltcells: only a Manufacturer may have 'manufactures'
+Errors that APPEARED with inference:
+   +    lyon: a Facility cannot also be an Organization / an Item / a City / a Country / a Shipment / a SupplyAgreement
+
+Types invented by inference:
+   cl_21700 is now also an Item
+   ebike_x1 is now also an Item
+   fr_al7 is now also an Item
+   lyon is now also a Facility
+   voltcells is now also a Manufacturer
+   voltcells is now also an Organization
+   wroclaw_wh is now also a Facility
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> <strong>Two real errors vanished.</strong> Inference read <em>“VoltCells manufactures something”</em> and concluded <em>“so VoltCells is a Manufacturer”</em>,
+and read <em>“shipped to Lyon”</em> and concluded <em>“so Lyon is a Facility”</em>. The data now “conforms”, and the mistakes are hidden.
+(The second inference even created a <em>new</em> disjointness error for Lyon: a symptom, but not the original problem.)
+This is exactly the ontology experiment’s <em>plant-becomes-a-warehouse</em> effect. <strong>Rule: validate first, reason later.</strong></p>
+</blockquote>
+<hr>
+<h2>Step 6 — Validate the real output of the extraction experiment</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Validate the merged graph from the extraction experiment (story + email, extracted with ontology v0.2).</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>📏 <code>pyshacl</code>.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Now real LLM output, not a test file.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td><code>data/extracted/merged.ttl</code> → violation report</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">merged_v02 = Graph().parse(PROJECT_ROOT / &quot;data&quot; / &quot;extracted&quot; / &quot;merged.ttl&quot;)
+conforms, violations = validate(merged_v02, onto, shapes)
+print(f&quot;{len(merged_v02)} triples.  Valid? {conforms}\n&quot;)
+print_violations(violations)
+</code></pre>
+<pre><code class="language-text">168 triples.  Valid? False
+
+  ✗ [too many values ] agr_voltcells_cells.leadTimeDays  →  'leadTimeDays' may have only one value
+  ✗ [too many values ] sh_1042.status  →  'status' may have only one value
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Claude’s extraction made <strong>no type or datatype mistakes</strong>: the extraction experiment’s enums plus a clear ontology work well.
+What’s left are the two <strong>conflicts</strong> from the extraction experiment, now caught automatically because <code>leadTimeDays</code> and <code>status</code> are functional
+in v0.3. The validator tells us <em>what</em> is wrong, but not <em>why</em>, or which value to trust. For that we need provenance.</p>
+</blockquote>
+<hr>
+<h2>Step 7 — Provenance: which document said what?</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Build an index from every fact to the document(s) and quote(s) it came from, and attach it to each conflict.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 Python (<code>provenance_index()</code>, <code>conflicts()</code>), using the evidence quotes Claude gave in the extraction experiment.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>To resolve a conflict you need to know <em>who</em> said each value, <em>when</em>, and <em>in which words</em>. That’s why we asked for evidence quotes.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>extractions + violations → conflicts with sources</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph.ontology import V02_DIR
+from myontograph.extraction import extract
+from myontograph.validation import provenance_index, conflicts, DOCUMENTS
+
+onto_v02 = load_ontology(V02_DIR / &quot;supply_chain.ttl&quot;)
+extracted_v02 = {&quot;story&quot;: extract(&quot;&quot;, onto_v02, &quot;story&quot;), &quot;email&quot;: extract(&quot;&quot;, onto_v02, &quot;email_with_known&quot;)}  # cached
+prov = provenance_index(extracted_v02, onto_v02)
+conflict_list = conflicts(merged_v02, violations, prov)
+
+print(&quot;Documents:&quot;, *[f&quot;{d}: {m['kind']} (date: {m['date'] or 'unknown'})&quot; for d, m in DOCUMENTS.items()], sep=&quot;\n   &quot;)
+for c in conflict_list:
+    print(f&quot;\nCONFLICT  {c['entity']}.{c['property']}&quot;)
+    for v in c[&quot;values&quot;]:
+        for s in v[&quot;sources&quot;]:
+            print(f&quot;   {v['value']!r:&lt;14} from {s['document']:&lt;6} \&quot;{s['evidence']}\&quot;&quot;)
+</code></pre>
+<pre><code class="language-text">Documents:
+   story: company overview, undated (date: unknown)
+   email: email from the supplier VoltCells (date: 2026-03-20)
+
+CONFLICT  agr_voltcells_cells.leadTimeDays
+   '21'           from story  &quot;the lead time is 21 days&quot;
+   '28'           from email  &quot;increases from 21 to 28 days, effective 1 April 2026&quot;
+
+CONFLICT  sh_1042.status
+   'delayed'      from email  &quot;Its status is now &quot;delayed&quot;&quot;
+   'in transit'   from story  &quot;is currently in transit&quot;
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Each conflicting value is now traceable to its document and the exact words. The two conflicts are <strong>different in nature</strong>:
+the status is a <em>newer observation</em> of a changing state; the lead time is a <em>scheduled change</em> (<em>“effective 1 April”</em>), where both
+values are true, at different times.</p>
+</blockquote>
+<hr>
+<h2>Step 8 — Claude proposes resolutions</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Send each conflict, with its sources, quotes and document dates, to Claude and ask for a proposal: which value to keep and why, or ‘needs a human’.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🤖 Claude proposes (<code>propose_resolutions()</code>). 🧑 You decide (Step 11).</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Judging evidence in context (“‘now delayed’ in a dated email supersedes an undated overview”) is a language task, so the LLM is useful here. The decision stays with a human.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>conflicts with provenance → proposals</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph.validation import propose_resolutions, RESOLVE_SYSTEM
+
+print(&quot;Instructions given to Claude:\n&quot; + RESOLVE_SYSTEM + &quot;\n&quot;)
+proposals = propose_resolutions(conflict_list, &quot;module3&quot;)   # &quot;module3&quot; = id of the saved Claude answer
+for p in proposals.proposals:
+    verdict = &quot;NEEDS A HUMAN&quot; if p.needs_human else f&quot;keep {p.keep_value!r}&quot;
+    print(f&quot;{p.entity}.{p.property}: {verdict}\n   {p.reasoning}\n&quot;)
+</code></pre>
+<pre><code class="language-text">Instructions given to Claude:
+You help maintain a supply-chain knowledge graph. Several documents gave different values for a
+property that may have only one value. For each conflict, propose which value to keep, using the evidence quotes and
+what is known about each document (type, date). Prefer the most recent, most specific source. If the values are
+both true at different times, or the evidence is insufficient, set keep_value to null and needs_human to true.
+
+agr_voltcells_cells.leadTimeDays: NEEDS A HUMAN
+   The email (2026-03-20) says the lead time rises from 21 to 28 days effective 1 April 2026, so both values are true at different times. The graph likely needs a time-bounded value rather than a single one.
+
+sh_1042.status: keep 'delayed'
+   The dated supplier email (2026-03-20) says the status is 'now' delayed, which supersedes the undated overview's 'in transit'.
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Claude gets it right in both cases. <strong>Status:</strong> keep <em>delayed</em>, because the dated email says “now”. <strong>Lead time:</strong> it refuses to pick one,
+because <em>“both values are true at different times; the graph likely needs a time-bounded value.”</em> That is a <strong>modeling problem, not a
+data problem</strong>: no choice of value is correct, because the ontology can’t express time. That’s why v0.3 adds <code>validFrom</code> (decision h).
+Next step: fix it at the source.</p>
+</blockquote>
+<hr>
+<h2>Step 9 — Fix it at the source: re-extract with ontology v0.3</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Extract both documents again, now with ontology v0.3 (which has <code>validFrom</code> and the note that agreements are never edited, only replaced).</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🤖 Claude re-extracts (<code>extract()</code> with the v0.3 ontology). 🐍 Same code as in the extraction experiment, nothing changed but the ontology.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>A better ontology prevents conflicts instead of resolving them afterwards. It also tests decision j: will the Lyon plant’s buffer stock be extracted now?</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>2 documents + ontology v0.3 → 2 new extractions</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from myontograph.extraction import read_document, entity_list, to_graph, merge
+
+story3 = extract(read_document(&quot;supply_chain_story.md&quot;), onto, &quot;story_v03&quot;)
+email3 = extract(read_document(&quot;email_voltcells_update.md&quot;), onto, &quot;email_v03&quot;, known_entities=entity_list(story3))
+
+print(&quot;Supply agreements for the 21700 cells (story + email):&quot;)
+for r in (story3, email3):
+    for a in r.attributes:
+        if a.subject.startswith(&quot;ag_voltcells&quot;) and a.property in (&quot;leadTimeDays&quot;, &quot;validFrom&quot;):
+            print(f&quot;   {a.subject:&lt;28} {a.property:&lt;13} = {a.value:&lt;11} \&quot;{a.evidence}\&quot;&quot;)
+print(&quot;\nDoes any plant store anything now?&quot;)
+for r in story3.relations:
+    if r.predicate == &quot;stores&quot; and &quot;plant&quot; in r.subject:
+        print(f&quot;   ({r.subject}) -stores-&gt; ({r.object})   \&quot;{r.evidence}\&quot;&quot;)
+</code></pre>
+<pre><code class="language-text">Supply agreements for the 21700 cells (story + email):
+   ag_voltcells_cells           leadTimeDays  = 21          &quot;the lead time is 21 days&quot;
+   ag_voltcells_cells           leadTimeDays  = 21          &quot;increases from 21 to 28 days&quot;
+   ag_voltcells_cells_2026_04   leadTimeDays  = 28          &quot;increases from 21 to 28 days&quot;
+   ag_voltcells_cells_2026_04   validFrom     = 2026-04-01  &quot;effective 1 April 2026&quot;
+
+Does any plant store anything now?
+   (acme_lyon_plant) -stores-&gt; (cl_21700)   &quot;The Lyon plant also keeps a small buffer stock of cells on site.&quot;
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> <strong>Decision h works:</strong> Claude did not overwrite the old agreement. It created a <strong>second agreement</strong>, <code>ag_voltcells_cells_2026_04</code>,
+with 28 days and <code>validFrom = 2026-04-01</code>, and kept the 21-day one. History preserved, no conflict.
+<strong>Decision j works:</strong> the Lyon plant’s buffer stock is now extracted. It was silently dropped in the extraction experiment.
+(Ids differ slightly from the extraction experiment, e.g. <code>ag_</code> vs <code>agr_</code>: each extraction run chooses its own ids, which is why the graph is <em>rebuilt</em> from scratch, not patched.)</p>
+</blockquote>
+<hr>
+<h2>Step 10 — Validate the new graph</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Merge the two new extractions and validate again.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🐍 merge, 📏 validate.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Check that the ontology fix removed the lead-time conflict, and see what is left.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>2 graphs → merged graph → violation report</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">g_story3, p1 = to_graph(story3, onto)
+g_email3, p2 = to_graph(email3, onto)
+merged_v03 = merge([g_story3, g_email3])
+conforms, violations = validate(merged_v03, onto, shapes)
+print(f&quot;{len(merged_v03)} triples. Mechanical problems: {p1 + p2 or 'none'}.  Valid? {conforms}\n&quot;)
+print_violations(violations)
+</code></pre>
+<pre><code class="language-text">176 triples. Mechanical problems: none.  Valid? False
+
+  ✗ [too many values ] sh_1042.status  →  'status' may have only one value
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> Only the shipment status remains. That’s a genuine <strong>changing state</strong>, not a modeling gap, so a human decision (or a policy such as
+<em>“newest dated source wins”</em>) is the right tool.</p>
+</blockquote>
+<hr>
+<h2>Step 11 — You decide, then check that the graph is valid</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What</strong></td>
+<td>Write down the decision for the remaining conflict, apply it, validate once more, and save the clean graph plus its provenance.</td>
+</tr>
+<tr>
+<td><strong>Who</strong></td>
+<td>🧑 <strong>You</strong> decide (the <code>decisions</code> dictionary). 🐍 Python applies it. 📏 confirms.</td>
+</tr>
+<tr>
+<td><strong>Why</strong></td>
+<td>Only validated data should go into Neo4j (the Neo4j experiment). Writing the decision as data, not as an ad-hoc edit, keeps an audit trail.</td>
+</tr>
+<tr>
+<td><strong>In → Out</strong></td>
+<td>merged graph + decisions → <code>data/validated/graph.ttl</code> + <code>provenance.json</code></td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">import json
+from myontograph.validation import apply_decisions, VALIDATED_DIR
+
+# 🧑 Human decisions: (entity, property) -&gt; value to keep.
+# Here we accept Claude's Step 8 proposal for the status. Edit this line to decide differently.
+decisions = {(&quot;sh_1042&quot;, &quot;status&quot;): &quot;delayed&quot;}
+
+final = apply_decisions(merged_v03, decisions)
+conforms, violations = validate(final, onto, shapes)
+print(f&quot;Valid? {conforms}&quot;)
+print_violations(violations)
+
+VALIDATED_DIR.mkdir(parents=True, exist_ok=True)
+final.serialize(VALIDATED_DIR / &quot;graph.ttl&quot;, format=&quot;turtle&quot;)
+prov3 = provenance_index({&quot;story&quot;: story3, &quot;email&quot;: email3}, onto)
+records = [{&quot;entity&quot;: e, &quot;property&quot;: p, &quot;value&quot;: v, &quot;sources&quot;: s} for (e, p, v), s in prov3.items()]
+(VALIDATED_DIR / &quot;provenance.json&quot;).write_text(json.dumps(records, indent=1, ensure_ascii=False), encoding=&quot;utf-8&quot;)
+(VALIDATED_DIR / &quot;decisions.json&quot;).write_text(json.dumps([{&quot;entity&quot;: e, &quot;property&quot;: p, &quot;keep&quot;: v} for (e, p), v in decisions.items()], indent=1), encoding=&quot;utf-8&quot;)
+print(f&quot;\nSaved {len(final)} validated triples, {len(records)} provenance records, {len(decisions)} decision(s) to data/validated/&quot;)
+</code></pre>
+<pre><code class="language-text">Valid? True
+  ✓ no violations
+
+Saved 175 validated triples, 83 provenance records, 1 decision(s) to data/validated/
+</code></pre>
+<blockquote>
+<p><strong>What you just saw:</strong> The graph is <strong>valid</strong>: every fact passes every rule derived from the ontology, every fact can be traced to a document and a quote,
+and the one human decision is recorded. This is what the Neo4j experiment will load into Neo4j.</p>
+</blockquote>
+<hr>
+<h2>What this experiment taught us</h2>
+<table>
+<thead>
+<tr>
+<th>What we saw</th>
+<th>Step</th>
+<th>Lesson</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Rules generated from the ontology</td>
+<td>2</td>
+<td>One source of truth: OWL describes, SHACL checks, both from the same <code>.ttl</code>.</td>
+</tr>
+<tr>
+<td>All six planted mistakes caught</td>
+<td>4</td>
+<td>Closed-world validation <em>rejects</em> what OWL would <em>explain away</em>.</td>
+</tr>
+<tr>
+<td>Inference before validation hid two errors</td>
+<td>5</td>
+<td><strong>Validate first, reason later.</strong> This is the core difference between OWL and SHACL.</td>
+</tr>
+<tr>
+<td>Real LLM output: no type errors, only conflicts</td>
+<td>6</td>
+<td>Enums + a clear ontology prevent most errors. Conflicts come from the <em>world</em>, not the LLM.</td>
+</tr>
+<tr>
+<td>Every value traced to a document and quote</td>
+<td>7</td>
+<td>Provenance turns “which is right?” into an answerable question.</td>
+</tr>
+<tr>
+<td>Claude flagged the lead time as “time-bounded”</td>
+<td>8</td>
+<td>The LLM can spot modeling gaps, not just data errors.</td>
+</tr>
+<tr>
+<td><code>validFrom</code> turned a conflict into history</td>
+<td>9</td>
+<td>Fix the ontology and conflicts disappear at the source.</td>
+</tr>
+<tr>
+<td>A human decision, stored as data</td>
+<td>11</td>
+<td>Audit trail: who decided what, and why.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The pattern across the extraction and validation experiments:</strong> 🤖 LLM extracts → 📏 rules check → 🧑 human decides what rules can’t. The ontology is the contract behind all three.</p>
+<hr>
+<h2>🎯 Key takeaways: patterns to reuse</h2>
+<p>The table above is <em>what happened</em>. These are the lessons to carry into your own projects.</p>
+<p><strong>1. Inferring and validating are different jobs; use a different tool for each.</strong></p>
+<ul>
+<li><strong>Do:</strong> use OWL to describe meaning and derive facts; put a closed-world validator (SHACL) in front of anything you’re about to trust. Generate the validator’s rules from the ontology.</li>
+<li><strong>Why:</strong> OWL “explains” a wrong fact by inventing types, and even merges two plants into one (Concept 2). SHACL reports them. Both read the same <code>.ttl</code> (Step 2).</li>
+<li><strong>Watch out:</strong> “we have an ontology, so the data is checked” is false. Without validation, nothing rejects anything.</li>
+</ul>
+<p><strong>2. Validate first, reason later.</strong></p>
+<ul>
+<li><strong>Do:</strong> validate data exactly as extracted, with only the class hierarchy available. Run inference only on data that passed.</li>
+<li><strong>Why:</strong> RDFS inference added the types that made two real errors disappear (Step 5).</li>
+<li><strong>Watch out:</strong> many tools run inference by default. Check what your validator does before trusting a “conforms: true”.</li>
+</ul>
+<p><strong>3. Test the validator with planted mistakes.</strong></p>
+<ul>
+<li><strong>Do:</strong> keep a small file of known-bad facts (one per rule type) plus at least one correct fact, and check that every mistake is caught and the correct fact passes.</li>
+<li><strong>Why:</strong> it proves the rules work (Step 4) and catches rules that reject too much (Concept 5).</li>
+<li><strong>Watch out:</strong> “valid” means consistent with the rules, not true. A wrong-but-consistent value passes.</li>
+</ul>
+<p><strong>4. Diagnose a conflict before resolving it.</strong></p>
+<ul>
+<li><strong>Do:</strong> ask <em>what kind</em> of conflict it is: extraction error, changing state, time-bound value, or genuine disagreement (Concept 8). Each has a different fix.</li>
+<li><strong>Why:</strong> the lead-time conflict wasn’t a data error at all; no choice of value was right. Adding <code>validFrom</code> to the ontology made it disappear (Steps 8–10).</li>
+<li><strong>Rule of thumb:</strong> if the same kind of conflict keeps coming back, fix the <strong>ontology</strong>, not the data.</li>
+</ul>
+<p><strong>5. Provenance makes conflicts decidable; humans decide, and decisions are data.</strong></p>
+<ul>
+<li><strong>Do:</strong> keep the source document and quote for every fact; let the LLM <em>propose</em> a resolution with the evidence, allow it to say “needs a human”, and store the final decision in a file applied by code.</li>
+<li><strong>Why:</strong> without provenance, “21 or 28?” can’t be answered. With it, Claude correctly kept the dated “now delayed” and refused to pick a lead time (Step 8).</li>
+<li><strong>Watch out:</strong> an edit made directly in the graph is lost at the next rebuild and leaves no trace of who decided what.</li>
+</ul>
+<p><strong>6. Treat the graph as a build output.</strong></p>
+<ul>
+<li><strong>Do:</strong> rebuild the validated graph from documents + ontology + decisions, every time.</li>
+<li><strong>Why:</strong> extraction runs choose their own ids (Step 9) and ontology versions change the rules; rebuilding keeps everything consistent and reproducible.</li>
+</ul>
+<blockquote>
+<p><strong>In one line:</strong> OWL tells you what follows, SHACL tells you what’s acceptable. Validate before reasoning, trace every fact to its source, and keep human decisions as data.</p>
+</blockquote>
+<hr>
+<h2>🧭 Decisions taken</h2>
+<p>How the validated facts go into Neo4j. All four are applied in the Neo4j experiment.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Question</th>
+<th>Choice</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>k</td>
+<td><strong><code>SupplyAgreement</code> in Neo4j:</strong> node, or relationship with properties?</td>
+<td>A <strong>node</strong>: <code>(Supplier)-[:HAS_AGREEMENT]-&gt;(SupplyAgreement)-[:COVERS_PART]-&gt;(Part)</code></td>
+<td>With <code>validFrom</code> versions, several agreements for one supplier–part pair are natural as nodes, and easy to query from both ends</td>
+</tr>
+<tr>
+<td>l</td>
+<td><strong>Derived facts:</strong> store or compute?</td>
+<td><strong>Store</strong> <code>SUPPLIES</code> (from the agreements) at load time; <strong>compute</strong> indirect components with a path query (<code>-[:HAS_COMPONENT*]-&gt;</code>)</td>
+<td><code>SUPPLIES</code> is cheap and makes many questions simpler; variable-length paths are what Neo4j does well</td>
+</tr>
+<tr>
+<td>m</td>
+<td><strong>Provenance in Neo4j</strong></td>
+<td><code>sources</code> and <code>evidence</code> <strong>properties</strong> on nodes and relationships</td>
+<td>Simple, and every fact keeps its quote. <code>Document</code> nodes would be better for asking “what did this email tell us?”</td>
+</tr>
+<tr>
+<td>n</td>
+<td><strong>Validation gate</strong></td>
+<td><strong>Strict:</strong> only validated facts are loaded</td>
+<td>The graph only ever contains facts that passed validation and the recorded human decisions</td>
+</tr>
+</tbody>
+</table>
+
+  </div>
+  
+    
+    
+      <nav class="series-nav" aria-label="LLMs, Ontologies and Knowledge Graphs">
+        <a class="series-prev" href="/ai/llm-ontology-graph/03-ontology-guided-extraction/"><span>Previous</span>The LLM extracts facts, guided by the ontology</a>
+        <a class="series-next" href="/ai/llm-ontology-graph/05-load-into-neo4j/"><span>Next</span>Load the validated facts into Neo4j</a>
+      </nav>
+    
+  
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <p class="footer-brand">Everything Data</p>
+        <p class="footer-copy">Kris Nunes · Data leadership, architecture, and engineering</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/nuneskris">GitHub</a>
+        <a href="https://www.linkedin.com/in/krisnunes">LinkedIn</a>
+        <a href="mailto:nuneskris@gmail.com">Email</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
